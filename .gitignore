@@ -4,6 +4,12 @@ probe_samples/
 keystore.properties
 release/
 
+# Self-hosted server local secrets & data
+server/.env
+server/data/
+server/keys/
+server/__pycache__/
+
 # Gradle & Android Studio
 .gradle/
 .idea/

@@ -89,8 +89,9 @@ In **Plan B**, Shizuku runs a persistent local service under ADB Shell (`com.and
 
 ---
 
-## License & Commercial Use
+## License, Sponsorship & Commercial Use
 
+* **100% Free Core Features & Transparent Sponsorship**: Zero third-party ad SDKs and zero user tracking. Read the full open sponsorship architecture in [notes/sponsorship-plan.md](notes/sponsorship-plan.md) and inspect the self-hosted backend in [server/](server/).
 * Licensed under the **CallScreenRecorder Non-Commercial Source-Available License** (see [LICENSE](LICENSE)):
   * ✅ **Personal & Non-Commercial Use**: Free to download, use, study, modify, fork, and share for strictly personal or non-commercial purposes (retain copyright & license notices).
   * ❌ **Commercial Use Restricted**: Any commercial use of this project or any forked/modified derivative requires **prior written authorization from the author**.

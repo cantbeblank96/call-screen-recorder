@@ -1,0 +1,11 @@
+services:
+  sponsor-api:
+    build: .
+    container_name: call-screen-recorder-sponsor-api
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data

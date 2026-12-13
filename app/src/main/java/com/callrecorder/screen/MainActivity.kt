@@ -31,6 +31,8 @@ import com.callrecorder.screen.recorder.TriggerMode
 import com.callrecorder.screen.shizuku.ShizukuInstaller
 import com.callrecorder.screen.shizuku.ShizukuManager
 import com.callrecorder.screen.shizuku.ShizukuSetupStage
+import com.callrecorder.screen.sponsor.SponsorManager
+import com.callrecorder.screen.sponsor.SponsorSplashDialog
 import com.callrecorder.screen.ui.LibraryFragment
 import com.callrecorder.screen.ui.RecordFragment
 import com.callrecorder.screen.ui.SettingsFragment
@@ -120,6 +122,29 @@ class MainActivity : AppCompatActivity() {
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
         Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
+
+        if (savedInstanceState == null) {
+            maybeShowMonthlySponsorSplash()
+        }
+    }
+
+    private fun maybeShowMonthlySponsorSplash() {
+        val status = SponsorManager.getSupporterStatus(this)
+        if (status.isSupporter) return
+        if (SponsorManager.getServerBaseUrl(this).isEmpty()) return
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            val remote = SponsorManager.fetchRemoteSponsorConfig(applicationContext) ?: return@launch
+            if (!remote.enabled) return@launch
+            val viewed = SponsorManager.getMonthlyViewCount(applicationContext)
+            if (viewed >= remote.monthlyCap) return@launch
+            val nextNum = SponsorManager.recordSponsorView(applicationContext)
+            withContext(Dispatchers.Main) {
+                if (!isFinishing && !isDestroyed) {
+                    SponsorSplashDialog.show(this@MainActivity, remote, nextNum, isPreview = false)
+                }
+            }
+        }
     }
 
     override fun onDestroy() {

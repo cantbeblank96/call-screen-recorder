@@ -1,12 +1,14 @@
 package com.callrecorder.screen.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.callrecorder.screen.MainActivity
@@ -24,10 +26,16 @@ import com.callrecorder.screen.recorder.VideoQuality
 import com.callrecorder.screen.shizuku.ShizukuInstaller
 import com.callrecorder.screen.shizuku.ShizukuManager
 import com.callrecorder.screen.shizuku.ShizukuSetupStage
+import com.callrecorder.screen.sponsor.SponsorConfig
+import com.callrecorder.screen.sponsor.SponsorManager
+import com.callrecorder.screen.sponsor.SponsorSplashDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class SettingsFragment : Fragment() {
 
@@ -106,15 +114,35 @@ class SettingsFragment : Fragment() {
         }
 
         refreshPlanAStatus()
+        refreshSponsorStatus()
 
         val brandKey = DeviceGuideProvider.detectCurrentBrandKey()
         val brandLabel = DeviceGuideProvider.ALL_BRAND_KEYS.firstOrNull { it.first == brandKey }?.second ?: Build.MANUFACTURER
         binding.tvSettingsGuideSubtitle.text = "已识别：$brandLabel · 一步一步直达系统设置"
 
         binding.tvDeviceAbout.text = buildString {
-            append("通话录屏助手 v0.4.1\n")
+            append("通话录屏助手 v0.5.0\n")
             append("设备：${Build.MANUFACTURER} ${Build.MODEL}\n")
             append("系统：Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        }
+    }
+
+    private fun refreshSponsorStatus() {
+        val ctx = requireContext()
+        val supporter = SponsorManager.getSupporterStatus(ctx)
+        val serverUrl = SponsorManager.getServerBaseUrl(ctx)
+        val viewed = SponsorManager.getMonthlyViewCount(ctx)
+        binding.tvSponsorStatus.text = if (supporter.isSupporter) {
+            val expText = if (supporter.expiresAtSec == 0L) {
+                "永久有效"
+            } else {
+                val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
+                "有效期至 ${fmt.format(Date(supporter.expiresAtSec * 1000L))}"
+            }
+            "✅ 感谢支持！当前身份：${supporter.tierLabel}（$expText · 码 ${supporter.maskedCode}）"
+        } else {
+            val serverHint = if (serverUrl.isEmpty()) "后端未配置（当前完全静默免打扰）" else "后端已连接：$serverUrl"
+            "全部功能免费开源，零第三方广告 SDK。\n本月赞助页展示：$viewed / ${SponsorConfig.DEFAULT_MONTHLY_CAP} 次 · 打赏 ¥1/季、¥3/年、¥10/永久可免展示。\n$serverHint"
         }
     }
 
@@ -247,5 +275,63 @@ class SettingsFragment : Fragment() {
                 .setNegativeButton("取消", null)
                 .show()
         }
+
+        binding.btnEnterSponsorCode.setOnClickListener { showActivateCodeDialog() }
+
+        binding.btnOpenAfdian.setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SponsorConfig.DEFAULT_AFDIAN_URL)))
+            } catch (_: Throwable) {
+                Toast.makeText(requireContext(), "未找到可用的浏览器", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        binding.btnPreviewSponsor.setOnClickListener {
+            SponsorSplashDialog.show(requireContext(), SponsorManager.defaultPreviewCard(), 1, isPreview = true)
+        }
+
+        binding.btnSponsorServerUrl.setOnClickListener {
+            val input = EditText(requireContext()).apply {
+                hint = "https://api.yourdomain.com"
+                setText(SponsorManager.getServerBaseUrl(requireContext()))
+            }
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("配置个人赞助后端地址")
+                .setMessage("填入你自部署 server/ 的 HTTPS 地址（留空则不请求后端、完全离线静默运行）：")
+                .setView(input)
+                .setPositiveButton("保存") { _, _ ->
+                    SponsorManager.setCustomServerBaseUrl(requireContext(), input.text.toString())
+                    refreshSponsorStatus()
+                }
+                .setNegativeButton("取消", null)
+                .show()
+        }
+    }
+
+    private fun showActivateCodeDialog() {
+        val input = EditText(requireContext()).apply {
+            hint = "CSR-XXXX-XXXX-XXXX"
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("输入赞助激活码")
+            .setMessage("输入在爱发电赞助后获得的激活码（1 个码可绑定最多 3 台设备，免手机号免登录）：")
+            .setView(input)
+            .setPositiveButton("立即激活") { _, _ ->
+                val code = input.text.toString().trim()
+                if (code.isEmpty()) return@setPositiveButton
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val res = SponsorManager.activateCode(requireContext().applicationContext, code)
+                    withContext(Dispatchers.Main) {
+                        res.onSuccess { status ->
+                            Toast.makeText(requireContext(), "激活成功：${status.tierLabel}", Toast.LENGTH_LONG).show()
+                            refreshSponsorStatus()
+                        }.onFailure { err ->
+                            Toast.makeText(requireContext(), err.message ?: "激活失败", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 }
