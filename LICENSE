@@ -1,0 +1,48 @@
+CallScreenRecorder Non-Commercial Source-Available License
+Copyright (c) 2026 CallScreenRecorder Author. All rights reserved.
+
+================================================================================
+中文摘要（以正文条款为准）
+================================================================================
+1. 个人与非商业用途完全自由：
+   任何个人均可免费下载、安装、使用、学习、修改、Fork 并以非商业目的分发本软件及其修改版本，
+   但须保留本版权声明与协议文件，且不得将衍生作品用于商业用途。
+
+2. 商业用途须事先获得作者书面授权：
+   未经作者事先书面许可，任何个人、团队或组织均不得将本项目（包括但不限于原代码、编译产物、
+   Fork 后的修改版本或二次开发衍生项目）用于任何商业目的，包括但不限于：
+   - 付费销售、订阅收费、应用内购买、广告变现或引流获利；
+   - 作为商业产品、商业服务、SaaS、硬件预装或企业内部商业运营工具的一部分；
+   - 打包上架应用商店用于商业推广或品牌运营。
+
+3. 如需商业授权，请通过仓库主页或 Issue 联系作者获取书面许可。
+
+================================================================================
+License Terms (English)
+================================================================================
+1. Permitted Non-Commercial Use:
+   Permission is hereby granted, free of charge, to any individual to use, copy,
+   study, modify, fork, compile, and redistribute this software and its derivative
+   works solely for personal, educational, research, or other strictly non-commercial
+   purposes, provided that this copyright notice and license file are retained in
+   all copies and substantial portions of the software.
+
+2. Commercial Use Restricted:
+   Any commercial use of this software, its compiled binaries, or any forked/modified
+   derivative work is strictly prohibited without prior written authorization from
+   the copyright holder. "Commercial use" includes any use primarily intended for
+   or directed toward commercial advantage, monetary compensation, advertising
+   monetization, paid distribution, bundled commercial products, or commercial
+   business operations.
+
+3. Disclaimer of Warranty & Limitation of Liability:
+   THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE
+   USE OF THIS SOFTWARE.
+
+(Note: If you prefer an industry-standard third-party template with equivalent
+non-commercial terms, you may also replace this file with the official
+PolyForm Noncommercial License 1.0.0 from:
+https://polyformproject.org/licenses/noncommercial/1.0.0/)
