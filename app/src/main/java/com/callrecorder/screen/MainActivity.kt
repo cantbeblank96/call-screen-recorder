@@ -287,6 +287,9 @@ class MainActivity : AppCompatActivity() {
                     toast("未找到 Shizuku，请先点击一键安装")
                 }
             }
+            .setNeutralButton("本机专属向导") { _, _ ->
+                startActivity(Intent(this, com.callrecorder.screen.guide.DeviceGuideActivity::class.java))
+            }
             .setNegativeButton("稍后", null)
             .show()
     }

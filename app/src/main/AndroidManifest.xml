@@ -45,6 +45,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".guide.DeviceGuideActivity"
+            android:exported="false" />
+
         <service
             android:name=".recorder.ScreenCaptureService"
             android:exported="false"

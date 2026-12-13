@@ -1,5 +1,6 @@
 package com.callrecorder.screen.ui
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -11,6 +12,8 @@ import androidx.lifecycle.lifecycleScope
 import com.callrecorder.screen.MainActivity
 import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.FragmentSettingsBinding
+import com.callrecorder.screen.guide.DeviceGuideActivity
+import com.callrecorder.screen.guide.DeviceGuideProvider
 import com.callrecorder.screen.mux.CallRecordingScanner
 import com.callrecorder.screen.mux.PlanACompatLevel
 import com.callrecorder.screen.mux.PlanACompatibilityChecker
@@ -104,8 +107,12 @@ class SettingsFragment : Fragment() {
 
         refreshPlanAStatus()
 
+        val brandKey = DeviceGuideProvider.detectCurrentBrandKey()
+        val brandLabel = DeviceGuideProvider.ALL_BRAND_KEYS.firstOrNull { it.first == brandKey }?.second ?: Build.MANUFACTURER
+        binding.tvSettingsGuideSubtitle.text = "已识别：$brandLabel · 一步一步直达系统设置"
+
         binding.tvDeviceAbout.text = buildString {
-            append("通话录屏助手 v0.3.1\n")
+            append("通话录屏助手 v0.4.0\n")
             append("设备：${Build.MANUFACTURER} ${Build.MODEL}\n")
             append("系统：Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         }
@@ -133,6 +140,10 @@ class SettingsFragment : Fragment() {
     }
 
     private fun setupListeners() {
+        binding.btnSettingsOpenGuide.setOnClickListener {
+            startActivity(Intent(requireContext(), DeviceGuideActivity::class.java))
+        }
+
         binding.settingsModeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
             val mode = if (checkedId == R.id.btnSettingsModeB) {

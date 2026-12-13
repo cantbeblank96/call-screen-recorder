@@ -13,6 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import com.callrecorder.screen.MainActivity
 import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.FragmentRecordBinding
+import com.callrecorder.screen.guide.DeviceGuideActivity
 import com.callrecorder.screen.mux.PlanACompatLevel
 import com.callrecorder.screen.mux.PlanACompatibilityChecker
 import com.callrecorder.screen.mux.PlanACoordinator
@@ -182,6 +183,9 @@ class RecordFragment : Fragment() {
         }
         binding.btnShizukuBannerAction.setOnClickListener {
             hostActivity.handleShizukuWizardClick()
+        }
+        binding.btnOpenDeviceGuide.setOnClickListener {
+            startActivity(Intent(requireContext(), DeviceGuideActivity::class.java))
         }
         binding.btnSwitchToPlanB.setOnClickListener {
             AppSettings.setRecordMode(requireContext(), RecordMode.PLAN_B_SHIZUKU_REALTIME)

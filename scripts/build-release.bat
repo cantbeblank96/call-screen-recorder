@@ -14,6 +14,6 @@ if not "%ERR%"=="0" (
 )
 
 if not exist "%ROOT%\release" mkdir "%ROOT%\release"
-copy /Y "%ROOT%\app\build\outputs\apk\release\app-release.apk" "%ROOT%\release\CallScreenRecorder-v0.3.1-release.apk" >nul
-echo Release APK copied to: %ROOT%\release\CallScreenRecorder-v0.3.1-release.apk
+copy /Y "%ROOT%\app\build\outputs\apk\release\app-release.apk" "%ROOT%\release\CallScreenRecorder-v0.4.0-release.apk" >nul
+echo Release APK copied to: %ROOT%\release\CallScreenRecorder-v0.4.0-release.apk
 endlocal & exit /b 0
