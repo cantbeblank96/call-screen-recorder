@@ -1,0 +1,435 @@
+package com.callrecorder.screen
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.OpenableColumns
+import android.provider.Settings
+import android.text.InputType
+import android.widget.EditText
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import com.callrecorder.screen.databinding.ActivityMainBinding
+import com.callrecorder.screen.mux.CallRecordingScanner
+import com.callrecorder.screen.mux.PlanACoordinator
+import com.callrecorder.screen.recorder.AppSettings
+import com.callrecorder.screen.recorder.PendingReplayReview
+import com.callrecorder.screen.recorder.RecordMode
+import com.callrecorder.screen.recorder.RecorderStateHolder
+import com.callrecorder.screen.recorder.ScreenCaptureService
+import com.callrecorder.screen.recorder.TriggerMode
+import com.callrecorder.screen.shizuku.ShizukuInstaller
+import com.callrecorder.screen.shizuku.ShizukuManager
+import com.callrecorder.screen.shizuku.ShizukuSetupStage
+import com.callrecorder.screen.ui.LibraryFragment
+import com.callrecorder.screen.ui.RecordFragment
+import com.callrecorder.screen.ui.SettingsFragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityMainBinding
+
+    private val recordFragment = RecordFragment()
+    private val libraryFragment = LibraryFragment()
+    private val settingsFragment = SettingsFragment()
+    private var activeFragment: Fragment = recordFragment
+
+    private var pendingProjectionAction: String = ScreenCaptureService.ACTION_START_MANUAL
+    private var pendingTriggerMode: TriggerMode = TriggerMode.MANUAL
+    private var lastHandledNoMatchEventId: Long = 0L
+    private var lastPromptedReplayId: Long = 0L
+
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+        runOnUiThread {
+            notifyShizukuChanged()
+            if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                toast("Shizuku 授权成功，可以使用方案 B 与微信自动录屏了")
+            }
+        }
+    }
+
+    private val shizukuBinderReceivedListener = Shizuku.OnBinderReceivedListener {
+        runOnUiThread { notifyShizukuChanged() }
+    }
+
+    private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
+        runOnUiThread { notifyShizukuChanged() }
+    }
+
+    private val mediaProjectionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            val intent = Intent(this, ScreenCaptureService::class.java).apply {
+                action = pendingProjectionAction
+                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, result.data)
+                putExtra(ScreenCaptureService.EXTRA_TRIGGER_MODE, pendingTriggerMode.name)
+            }
+            ContextCompat.startForegroundService(this, intent)
+        } else {
+            toast("未授权录屏权限")
+        }
+    }
+
+    private val notificationPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        launchScreenCaptureConsent()
+    }
+
+    private val storagePermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        if (settingsFragment.isAdded) settingsFragment.refreshAllUi()
+        if (libraryFragment.isAdded) libraryFragment.loadVideos()
+    }
+
+    private val manualAudioPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            showManualOffsetDialog(uri)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        setupNavigation(savedInstanceState)
+        observeGlobalEvents()
+
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+        Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
+    }
+
+    override fun onDestroy() {
+        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
+        Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
+        super.onDestroy()
+    }
+
+    private fun setupNavigation(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null) {
+            supportFragmentManager.beginTransaction()
+                .add(R.id.fragmentContainer, settingsFragment, "settings").hide(settingsFragment)
+                .add(R.id.fragmentContainer, libraryFragment, "library").hide(libraryFragment)
+                .add(R.id.fragmentContainer, recordFragment, "record")
+                .commit()
+            activeFragment = recordFragment
+        }
+
+        binding.bottomNav.setOnItemSelectedListener { item ->
+            val target: Fragment = when (item.itemId) {
+                R.id.nav_library -> {
+                    if (libraryFragment.isAdded) libraryFragment.loadVideos()
+                    libraryFragment
+                }
+                R.id.nav_settings -> {
+                    if (settingsFragment.isAdded) settingsFragment.refreshAllUi()
+                    settingsFragment
+                }
+                else -> {
+                    if (recordFragment.isAdded) recordFragment.refreshHealthBanner()
+                    recordFragment
+                }
+            }
+            if (target != activeFragment) {
+                supportFragmentManager.beginTransaction()
+                    .hide(activeFragment)
+                    .show(target)
+                    .commit()
+                activeFragment = target
+            }
+            true
+        }
+    }
+
+    private fun observeGlobalEvents() {
+        lifecycleScope.launch {
+            RecorderStateHolder.state.collectLatest { state ->
+                if (state.planANoMatchEventId != 0L && state.planANoMatchEventId != lastHandledNoMatchEventId) {
+                    lastHandledNoMatchEventId = state.planANoMatchEventId
+                    showPlanANoMatchDialog()
+                }
+                val pendingReplay = state.pendingReplayReview
+                if (pendingReplay != null && pendingReplay.createdAtMs != lastPromptedReplayId) {
+                    lastPromptedReplayId = pendingReplay.createdAtMs
+                    showPendingReplayConfirmDialog(pendingReplay)
+                }
+                if (!state.isRecording && !state.isMuxing && state.lastOutputUri != null && libraryFragment.isAdded) {
+                    libraryFragment.loadVideos()
+                }
+            }
+        }
+    }
+
+    private fun notifyShizukuChanged() {
+        if (recordFragment.isAdded) recordFragment.refreshHealthBanner()
+        if (settingsFragment.isAdded) settingsFragment.refreshAllUi()
+    }
+
+    fun requestStartManualRecording() {
+        if (!ensureAudioEngineReady()) return
+        pendingProjectionAction = ScreenCaptureService.ACTION_START_MANUAL
+        pendingTriggerMode = TriggerMode.MANUAL
+        checkNotificationThenRequestProjection()
+    }
+
+    fun requestStartAutoMonitor(triggerMode: TriggerMode) {
+        if (!ensureAudioEngineReady()) return
+        if (triggerMode == TriggerMode.REPLAY_BUFFER && !Settings.canDrawOverlays(this)) {
+            toast("提示：开启悬浮控制球后，通话中点一下悬浮球即可锁定保存回溯视频")
+        }
+        pendingProjectionAction = ScreenCaptureService.ACTION_START_MONITOR
+        pendingTriggerMode = triggerMode
+        checkNotificationThenRequestProjection()
+    }
+
+    fun stopActiveRecordingOnly() {
+        val intent = Intent(this, ScreenCaptureService::class.java).apply {
+            action = ScreenCaptureService.ACTION_STOP_RECORDING
+        }
+        startService(intent)
+    }
+
+    fun stopAllMonitoring() {
+        val intent = Intent(this, ScreenCaptureService::class.java).apply {
+            action = ScreenCaptureService.ACTION_STOP_ALL
+        }
+        startService(intent)
+    }
+
+    private fun ensureAudioEngineReady(): Boolean {
+        if (AppSettings.getRecordMode(this) == RecordMode.PLAN_B_SHIZUKU_REALTIME) {
+            if (ShizukuInstaller.getStage(this) != ShizukuSetupStage.READY) {
+                handleShizukuWizardClick()
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun checkNotificationThenRequestProjection() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        launchScreenCaptureConsent()
+    }
+
+    private fun launchScreenCaptureConsent() {
+        val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        mediaProjectionLauncher.launch(mpm.createScreenCaptureIntent())
+    }
+
+    fun handleShizukuWizardClick() {
+        when (ShizukuInstaller.getStage(this)) {
+            ShizukuSetupStage.NOT_INSTALLED -> {
+                val res = ShizukuInstaller.launchBundledInstaller(this)
+                res.onSuccess { launched ->
+                    if (!launched) {
+                        toast("请先允许“安装未知应用”，返回后再点一次即可安装 Shizuku")
+                    } else {
+                        toast("已拉起内置 Shizuku 安装包，请点击“安装”")
+                    }
+                }.onFailure { err ->
+                    toast("拉起安装失败：${err.message}")
+                }
+            }
+            ShizukuSetupStage.INSTALLED_NOT_RUNNING -> showShizukuGuideDialog()
+            ShizukuSetupStage.RUNNING_NOT_AUTHORIZED -> ShizukuManager.requestPermission()
+            ShizukuSetupStage.READY -> {
+                notifyShizukuChanged()
+                toast("Shizuku 已就绪（UID ${ShizukuManager.getUid()}）")
+            }
+        }
+    }
+
+    private fun showShizukuGuideDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("步骤 2/3：启动 Shizuku 服务")
+            .setMessage(
+                "首次使用需激活 Shizuku 服务（手机不重启就一直有效）：\n\n" +
+                    "【⚠️ 华为 / 荣耀手机必看】\n" +
+                    "请务必在「开发者选项」中打开「“仅充电”模式下允许 ADB 调试」，并将 Shizuku 的应用启动管理设为手动允许后台活动，否则拔掉 USB 线后 Shizuku 会立即停止！\n\n" +
+                    "【方式一：纯手机无线调试（Android 11+ 免电脑）】\n" +
+                    "1. 点下方按钮打开 Shizuku → 点“配对”；\n" +
+                    "2. 在开发者选项开启“无线调试”并点击“使用配对码配对设备”，在通知栏填入 6 位配对码；\n" +
+                    "3. 返回 Shizuku 点“启动”，显示运行中后回到本 App 即可。\n\n" +
+                    "【方式二：电脑 USB 一键激活（适合无无线调试入口的机型）】\n" +
+                    "打开 USB 调试及“仅充电模式下允许 ADB 调试”连电脑，运行一次激活命令后即可拔线长期使用。"
+            )
+            .setPositiveButton("立即打开 Shizuku") { _, _ ->
+                if (!ShizukuInstaller.openShizukuApp(this)) {
+                    toast("未找到 Shizuku，请先点击一键安装")
+                }
+            }
+            .setNegativeButton("稍后", null)
+            .show()
+    }
+
+    fun hasAllFilesAccess(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    fun requestStorageOrAllFilesPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(intent)
+            } catch (_: Throwable) {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        } else {
+            storagePermLauncher.launch(
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            )
+        }
+    }
+
+    fun launchManualAudioPicker() {
+        if (RecorderStateHolder.state.value.pendingRawVideo == null) {
+            toast("当前没有待合成的无声录屏")
+            return
+        }
+        manualAudioPickerLauncher.launch(arrayOf("audio/*"))
+    }
+
+    fun showSystemRecordingPickerDialog() {
+        val raw = RecorderStateHolder.state.value.pendingRawVideo
+        if (raw == null) {
+            toast("请先用方案 A 录一段无声视频，再选择音频合成")
+            return
+        }
+        if (!hasAllFilesAccess()) {
+            toast("请先开启“所有文件访问权限”以读取系统录音目录")
+            requestStorageOrAllFilesPermission()
+            return
+        }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val files = CallRecordingScanner.listRecentRecordings(applicationContext, 20)
+            withContext(Dispatchers.Main) {
+                if (files.isEmpty()) {
+                    toast("系统录音目录下暂无音频文件，请使用“手动选音频文件”")
+                    return@withContext
+                }
+                val labels = files.map { f ->
+                    "${f.name}  (${f.length() / 1024L}KB)"
+                }.toTypedArray()
+                MaterialAlertDialogBuilder(this@MainActivity)
+                    .setTitle("选择一条系统录音进行合成")
+                    .setItems(labels) { _, which ->
+                        val picked = files[which]
+                        showManualOffsetDialog(Uri.fromFile(picked), picked.name)
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun showPendingReplayConfirmDialog(pending: PendingReplayReview) {
+        val timeStr = String.format("%02d:%02d", pending.durationSec / 60, pending.durationSec % 60)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("通话已结束，是否保存回溯录屏？")
+            .setMessage(
+                "刚刚的通话未提前点锁定保存，已为你暂存最近约 $timeStr 的回溯缓存（共 ${pending.segmentPaths.size} 段）。\n\n" +
+                    "是否立即合并保存到录像库？"
+            )
+            .setCancelable(false)
+            .setPositiveButton("保存至录像库") { _, _ ->
+                startService(Intent(this, ScreenCaptureService::class.java).apply {
+                    action = ScreenCaptureService.ACTION_SAVE_PENDING_REPLAY
+                })
+            }
+            .setNegativeButton("确认丢弃") { _, _ ->
+                startService(Intent(this, ScreenCaptureService::class.java).apply {
+                    action = ScreenCaptureService.ACTION_DISCARD_PENDING_REPLAY
+                })
+            }
+            .show()
+    }
+
+    private fun showPlanANoMatchDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("未自动找到本次录屏对应的系统录音")
+            .setMessage(
+                "已为你保留无声视频，但系统录音目录里未发现与本次录屏时间重叠的新文件。\n\n" +
+                    "你也可以直接从本机系统录音列表里挑选一条测试合成："
+            )
+            .setPositiveButton("从本机录音列表选择") { _, _ ->
+                showSystemRecordingPickerDialog()
+            }
+            .setNegativeButton("知道了", null)
+            .show()
+    }
+
+    private fun showManualOffsetDialog(audioUri: Uri, overrideName: String? = null) {
+        val raw = RecorderStateHolder.state.value.pendingRawVideo ?: return
+        val audioName = overrideName ?: queryDisplayName(audioUri) ?: "选定音频"
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
+            hint = "0.0"
+            setText("0.0")
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("音画偏移微调（秒）")
+            .setMessage(
+                "已选音频：$audioName\n\n" +
+                    "• 填 0：音频与视频同时对齐开始\n" +
+                    "• 填正数（如 5.0）：音频比录屏早开始 5 秒，自动裁掉音频前 5 秒\n" +
+                    "• 填负数（如 -2.0）：音频比录屏晚开始 2 秒"
+            )
+            .setView(input)
+            .setPositiveButton("开始合成") { _, _ ->
+                val sec = input.text.toString().toDoubleOrNull() ?: 0.0
+                PlanACoordinator.manualMux(applicationContext, raw, audioUri, audioName, (sec * 1000.0).toLong())
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun toast(msg: String) {
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+}

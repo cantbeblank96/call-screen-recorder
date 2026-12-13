@@ -1,0 +1,102 @@
+package com.callrecorder.screen.recorder
+
+import android.content.Context
+import android.media.MediaRecorder
+
+enum class TriggerMode {
+    MANUAL,           // 手动开始/停止
+    AUTO_FULL,        // 自动全量录制（来电/通话自动开始，挂断自动保存）
+    REPLAY_BUFFER     // 回溯录制（通话自动静默缓存最近 N 分钟，点保存才保留前 N 分钟并继续录完）
+}
+
+enum class AutoCallScope {
+    WECHAT_ONLY,      // 仅微信通话
+    ANY_VOIP          // 任意语音通话（微信/QQ/钉钉/飞书等）
+}
+
+enum class VideoQuality(val label: String, val maxShortEdge: Int, val bitrate: Int) {
+    HD_720P("720P 高清（推荐 · 省空间）", 720, 4_500_000),
+    FHD_1080P("1080P 超清（画质细腻）", 1080, 8_000_000)
+}
+
+object AppSettings {
+    private const val PREF = "call_recorder_prefs"
+
+    private fun sp(context: Context) = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+
+    fun getRecordMode(context: Context): RecordMode {
+        val raw = sp(context).getString("mode", RecordMode.PLAN_B_SHIZUKU_REALTIME.name)
+        return runCatching { RecordMode.valueOf(raw!!) }.getOrDefault(RecordMode.PLAN_B_SHIZUKU_REALTIME)
+    }
+
+    fun setRecordMode(context: Context, mode: RecordMode) {
+        sp(context).edit().putString("mode", mode.name).apply()
+    }
+
+    fun getTriggerMode(context: Context): TriggerMode {
+        val raw = sp(context).getString("trigger_mode", TriggerMode.MANUAL.name)
+        return runCatching { TriggerMode.valueOf(raw!!) }.getOrDefault(TriggerMode.MANUAL)
+    }
+
+    fun setTriggerMode(context: Context, mode: TriggerMode) {
+        sp(context).edit().putString("trigger_mode", mode.name).apply()
+    }
+
+    fun getAutoCallScope(context: Context): AutoCallScope {
+        val raw = sp(context).getString("auto_call_scope", AutoCallScope.WECHAT_ONLY.name)
+        return runCatching { AutoCallScope.valueOf(raw!!) }.getOrDefault(AutoCallScope.WECHAT_ONLY)
+    }
+
+    fun setAutoCallScope(context: Context, scope: AutoCallScope) {
+        sp(context).edit().putString("auto_call_scope", scope.name).apply()
+    }
+
+    fun getReplayMinutes(context: Context): Int {
+        return sp(context).getInt("replay_minutes", 10).coerceIn(1, 30)
+    }
+
+    fun setReplayMinutes(context: Context, minutes: Int) {
+        sp(context).edit().putInt("replay_minutes", minutes.coerceIn(1, 30)).apply()
+    }
+
+    fun getAudioSource(context: Context): Int {
+        return sp(context).getInt("audio_source", MediaRecorder.AudioSource.MIC)
+    }
+
+    fun setAudioSource(context: Context, source: Int) {
+        sp(context).edit().putInt("audio_source", source).apply()
+    }
+
+    fun getAudioGain(context: Context): Float {
+        return sp(context).getFloat("audio_gain", 1.5f).coerceIn(1.0f, 4.0f)
+    }
+
+    fun setAudioGain(context: Context, gain: Float) {
+        sp(context).edit().putFloat("audio_gain", gain.coerceIn(1.0f, 4.0f)).apply()
+    }
+
+    fun getShowFloating(context: Context): Boolean {
+        return sp(context).getBoolean("show_floating", true)
+    }
+
+    fun setShowFloating(context: Context, show: Boolean) {
+        sp(context).edit().putBoolean("show_floating", show).apply()
+    }
+
+    fun getVideoQuality(context: Context): VideoQuality {
+        val raw = sp(context).getString("video_quality", VideoQuality.HD_720P.name)
+        return runCatching { VideoQuality.valueOf(raw!!) }.getOrDefault(VideoQuality.HD_720P)
+    }
+
+    fun setVideoQuality(context: Context, quality: VideoQuality) {
+        sp(context).edit().putString("video_quality", quality.name).apply()
+    }
+
+    fun getVideoFps(context: Context): Int {
+        return sp(context).getInt("video_fps", 30).let { if (it == 24 || it == 30) it else 30 }
+    }
+
+    fun setVideoFps(context: Context, fps: Int) {
+        sp(context).edit().putInt("video_fps", fps).apply()
+    }
+}

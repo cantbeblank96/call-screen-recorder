@@ -1,0 +1,146 @@
+package com.callrecorder.screen.recorder
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.File
+import java.io.FileInputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class SavedVideoItem(
+    val id: Long,
+    val uri: Uri,
+    val displayName: String,
+    val sizeBytes: Long,
+    val dateAddedSec: Long,
+    val durationMs: Long
+)
+
+object GallerySaver {
+
+    const val RELATIVE_DIR = "Movies/CallScreenRecorder"
+
+    fun generateFileName(prefix: String): String {
+        val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        return "${prefix}_$ts.mp4"
+    }
+
+    fun saveVideoToGallery(context: Context, sourceFile: File, displayName: String): Uri? {
+        if (!sourceFile.exists() || sourceFile.length() == 0L) return null
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Video.Media.RELATIVE_PATH, RELATIVE_DIR)
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+        }
+
+        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        return try {
+            resolver.openOutputStream(uri)?.use { out ->
+                FileInputStream(sourceFile).use { input ->
+                    input.copyTo(out, bufferSize = 64 * 1024)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val done = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+                resolver.update(uri, done, null, null)
+            }
+            uri
+        } catch (_: Throwable) {
+            try {
+                resolver.delete(uri, null, null)
+            } catch (_: Throwable) {
+            }
+            null
+        }
+    }
+
+    fun listSavedVideos(context: Context, limit: Int = 50): List<SavedVideoItem> {
+        val result = mutableListOf<SavedVideoItem>()
+        val projection = arrayOf(
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.SIZE,
+            MediaStore.Video.Media.DATE_ADDED,
+            MediaStore.Video.Media.DURATION,
+            MediaStore.Video.Media.RELATIVE_PATH
+        )
+        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
+        val selectionArgs = arrayOf("%CallScreenRecorder%")
+        val sortOrder = "${MediaStore.Video.Media.DATE_ADDED} DESC"
+
+        try {
+            context.contentResolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                selectionArgs,
+                sortOrder
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+                val durCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+                while (cursor.moveToNext() && result.size < limit) {
+                    val id = cursor.getLong(idCol)
+                    val uri = Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id.toString())
+                    result.add(
+                        SavedVideoItem(
+                            id = id,
+                            uri = uri,
+                            displayName = cursor.getString(nameCol) ?: "video.mp4",
+                            sizeBytes = cursor.getLong(sizeCol),
+                            dateAddedSec = cursor.getLong(dateCol),
+                            durationMs = cursor.getLong(durCol)
+                        )
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return result
+    }
+
+    fun deleteVideo(context: Context, uri: Uri): Boolean {
+        return try {
+            context.contentResolver.delete(uri, null, null) > 0
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun renameVideo(context: Context, uri: Uri, newBaseName: String): Boolean {
+        val clean = newBaseName.trim().removeSuffix(".mp4")
+        if (clean.isEmpty()) return false
+        return try {
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, "$clean.mp4")
+            }
+            context.contentResolver.update(uri, values, null, null) > 0
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun getRawVideoDir(context: Context): File {
+        return File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir, "raw_videos").apply {
+            mkdirs()
+        }
+    }
+
+    fun listRawVideos(context: Context): List<File> {
+        return getRawVideoDir(context).listFiles()
+            ?.filter { it.isFile && it.extension.equals("mp4", ignoreCase = true) && it.length() > 1024 }
+            ?.sortedByDescending { it.lastModified() }
+            ?: emptyList()
+    }
+}

@@ -1,0 +1,941 @@
+package com.callrecorder.screen.recorder
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.util.DisplayMetrics
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import com.callrecorder.screen.MainActivity
+import com.callrecorder.screen.mux.Mp4Concatenator
+import com.callrecorder.screen.mux.PlanACoordinator
+import com.callrecorder.screen.shizuku.ShizukuManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
+
+/**
+ * Unified foreground service handling:
+ * 1. Manual Recording (Plan A / Plan B)
+ * 2. Standby Auto-Call Monitoring (Auto Full / Replay Buffer) for WeChat or Any VoIP call
+ * 3. Live Replay Buffer commit ("保存前 N 分钟并继续录制")
+ */
+class ScreenCaptureService : Service() {
+
+    companion object {
+        const val ACTION_START_MANUAL = "com.callrecorder.screen.ACTION_START_MANUAL"
+        const val ACTION_START_MONITOR = "com.callrecorder.screen.ACTION_START_MONITOR"
+        const val ACTION_STOP_RECORDING = "com.callrecorder.screen.ACTION_STOP_RECORDING"
+        const val ACTION_STOP_ALL = "com.callrecorder.screen.ACTION_STOP_ALL"
+        const val ACTION_COMMIT_REPLAY = "com.callrecorder.screen.ACTION_COMMIT_REPLAY"
+        const val ACTION_SAVE_PENDING_REPLAY = "com.callrecorder.screen.ACTION_SAVE_PENDING_REPLAY"
+        const val ACTION_DISCARD_PENDING_REPLAY = "com.callrecorder.screen.ACTION_DISCARD_PENDING_REPLAY"
+
+        const val EXTRA_RESULT_CODE = "result_code"
+        const val EXTRA_RESULT_DATA = "result_data"
+        const val EXTRA_TRIGGER_MODE = "trigger_mode"
+
+        private const val CHANNEL_ID = "call_screen_recorder_channel"
+        private const val PROMPT_CHANNEL_ID = "call_screen_recorder_prompt_channel"
+        private const val NOTIFICATION_ID = 10086
+        private const val REPLAY_PROMPT_NOTIFICATION_ID = 10087
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var monitorJob: Job? = null
+    private var timerJob: Job? = null
+
+    private var mediaProjection: MediaProjection? = null
+    private var recorder: ScreenAudioVideoRecorder? = null
+    private var floatingOverlay: FloatingControlOverlay? = null
+    private var replayConfirmOverlay: ReplayConfirmOverlay? = null
+
+    @Volatile
+    private var isMonitoringActive = false
+    @Volatile
+    private var isSessionRecording = false
+    private var activeTriggerMode: TriggerMode = TriggerMode.MANUAL
+    private var currentMode: RecordMode = RecordMode.PLAN_B_SHIZUKU_REALTIME
+    private var currentOutputFile: File? = null
+    private var currentReplayDir: File? = null
+    private var startWallTimeMs: Long = 0L
+
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            scope.launch {
+                stopAllInternal(saveOutput = isSessionRecording)
+                RecorderStateHolder.update {
+                    it.copy(
+                        isRecording = false,
+                        isMonitoring = false,
+                        statusMessage = "录屏授权已由系统结束，如需继续监听请重新开启"
+                    )
+                }
+                stopSelf()
+            }
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START_MANUAL -> handleStartManual(intent)
+            ACTION_START_MONITOR -> handleStartMonitor(intent)
+            ACTION_COMMIT_REPLAY -> handleCommitReplay()
+            ACTION_SAVE_PENDING_REPLAY -> handleSavePendingReplay()
+            ACTION_DISCARD_PENDING_REPLAY -> handleDiscardPendingReplay()
+            ACTION_STOP_RECORDING -> handleStopRecordingOnly()
+            ACTION_STOP_ALL -> handleStopAll()
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        dismissReplayPrompts()
+        stopAllInternal(saveOutput = false)
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun ensureForeground(text: String) {
+        createNotificationChannel()
+        val notification = buildNotification(text)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun acquireProjection(intent: Intent): MediaProjection? {
+        mediaProjection?.let { return it }
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        @Suppress("DEPRECATION")
+        val resultData = intent.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
+        if (resultCode == 0 || resultData == null) return null
+
+        val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val proj = mpm.getMediaProjection(resultCode, resultData) ?: return null
+        proj.registerCallback(projectionCallback, mainHandler)
+        mediaProjection = proj
+        return proj
+    }
+
+    private fun handleStartManual(intent: Intent) {
+        if (isSessionRecording) return
+        ensureForeground("正在启动录屏...")
+
+        val proj = acquireProjection(intent)
+        if (proj == null) {
+            RecorderStateHolder.update { it.copy(statusMessage = "未获取录屏授权") }
+            stopSelf()
+            return
+        }
+
+        activeTriggerMode = TriggerMode.MANUAL
+        isMonitoringActive = false
+        scope.launch {
+            val ok = beginRecordingSession(proj, isReplay = false, autoTriggered = false)
+            if (!ok && !isMonitoringActive) {
+                releaseProjection()
+                stopSelf()
+            }
+        }
+    }
+
+    private fun handleStartMonitor(intent: Intent) {
+        ensureForeground("正在开启通话自动监听...")
+        val proj = acquireProjection(intent)
+        if (proj == null) {
+            RecorderStateHolder.update { it.copy(statusMessage = "开启自动监听需要授予录屏权限") }
+            stopSelf()
+            return
+        }
+
+        val triggerStr = intent.getStringExtra(EXTRA_TRIGGER_MODE) ?: AppSettings.getTriggerMode(this).name
+        activeTriggerMode = runCatching { TriggerMode.valueOf(triggerStr) }.getOrDefault(TriggerMode.REPLAY_BUFFER)
+        if (activeTriggerMode == TriggerMode.MANUAL) activeTriggerMode = TriggerMode.AUTO_FULL
+
+        isMonitoringActive = true
+        val scopeLabel = if (AppSettings.getAutoCallScope(this) == AutoCallScope.WECHAT_ONLY) "微信通话" else "任意语音通话"
+        val modeDesc = if (activeTriggerMode == TriggerMode.REPLAY_BUFFER) {
+            "回溯录制（缓存最近 ${AppSettings.getReplayMinutes(this)} 分钟）"
+        } else {
+            "自动全量录制"
+        }
+
+        val standbyText = "监听中：等待${scopeLabel} · $modeDesc"
+        RecorderStateHolder.update {
+            it.copy(
+                isMonitoring = true,
+                activeTriggerMode = activeTriggerMode,
+                replayWindowMinutes = AppSettings.getReplayMinutes(this),
+                statusMessage = standbyText
+            )
+        }
+        updateNotification(standbyText)
+        startCallMonitorLoop(proj, standbyText)
+    }
+
+    private fun startCallMonitorLoop(projection: MediaProjection, standbyText: String) {
+        monitorJob?.cancel()
+        monitorJob = scope.launch {
+            var activeStreak = 0
+            var idleStreak = 0
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+            while (isActive && isMonitoringActive) {
+                val weChatOnly = AppSettings.getAutoCallScope(applicationContext) == AutoCallScope.WECHAT_ONLY
+                val inCall = checkIsCallActive(audioManager, weChatOnly)
+
+                if (!isSessionRecording) {
+                    if (inCall) {
+                        activeStreak++
+                        if (activeStreak >= 2) { // ~2s debounce to confirm real call
+                            activeStreak = 0
+                            idleStreak = 0
+                            val isReplay = activeTriggerMode == TriggerMode.REPLAY_BUFFER
+                            beginRecordingSession(projection, isReplay = isReplay, autoTriggered = true)
+                        }
+                    } else {
+                        activeStreak = 0
+                    }
+                } else {
+                    // Once recording started, keep recording while AudioManager stays in MODE_IN_COMMUNICATION
+                    // even if the user minimizes WeChat to browse other apps!
+                    val stillInComm = checkIsCallStillOngoing(audioManager)
+                    if (!stillInComm) {
+                        idleStreak++
+                        if (idleStreak >= 3) { // ~3s after call hangup
+                            idleStreak = 0
+                            activeStreak = 0
+                            endRecordingSession(saveOutput = true)
+                            if (isMonitoringActive) {
+                                updateNotification(standbyText)
+                                RecorderStateHolder.update {
+                                    it.copy(isMonitoring = true)
+                                }
+                            }
+                        }
+                    } else {
+                        idleStreak = 0
+                    }
+                }
+                delay(1000L)
+            }
+        }
+    }
+
+    private suspend fun checkIsCallActive(localAudioManager: AudioManager, weChatOnly: Boolean): Boolean {
+        if (ShizukuManager.isPermissionGranted()) {
+            try {
+                val svc = ShizukuManager.getOrBindService(applicationContext)
+                if (svc != null) {
+                    return svc.isCallActive(weChatOnly)
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        return localAudioManager.mode == AudioManager.MODE_IN_COMMUNICATION
+    }
+
+    private suspend fun checkIsCallStillOngoing(localAudioManager: AudioManager): Boolean {
+        if (localAudioManager.mode == AudioManager.MODE_IN_COMMUNICATION) return true
+        if (ShizukuManager.isPermissionGranted()) {
+            try {
+                val svc = ShizukuManager.getOrBindService(applicationContext)
+                if (svc != null && svc.audioMode == AudioManager.MODE_IN_COMMUNICATION) return true
+            } catch (_: Throwable) {
+            }
+        }
+        return false
+    }
+
+    private suspend fun beginRecordingSession(
+        projection: MediaProjection,
+        isReplay: Boolean,
+        autoTriggered: Boolean
+    ): Boolean {
+        if (isSessionRecording) return true
+
+        currentMode = AppSettings.getRecordMode(applicationContext)
+        val audioSource = AppSettings.getAudioSource(applicationContext)
+        val audioGain = AppSettings.getAudioGain(applicationContext)
+        val quality = AppSettings.getVideoQuality(applicationContext)
+        val fps = AppSettings.getVideoFps(applicationContext)
+        val showFloating = AppSettings.getShowFloating(applicationContext) || isReplay
+        val replayMinutes = AppSettings.getReplayMinutes(applicationContext)
+
+        val (recW, recH, dpi) = computeRecordingMetrics(quality.maxShortEdge)
+        val sampleRate = AudioSourceOptions.byId(audioSource).recommendedSampleRate
+        var pipeReadFd: ParcelFileDescriptor? = null
+
+        if (currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME) {
+            val shizukuSvc = ShizukuManager.getOrBindService(applicationContext)
+            if (shizukuSvc == null) {
+                RecorderStateHolder.update {
+                    it.copy(statusMessage = "Shizuku 未运行或未授权，无法启动方案 B 音频采集")
+                }
+                return false
+            }
+
+            val pipe = ParcelFileDescriptor.createPipe()
+            val startRet = try {
+                shizukuSvc.startCapture(pipe[1], audioSource, sampleRate, audioGain)
+            } catch (_: Throwable) {
+                -99
+            }
+            try {
+                pipe[1].close()
+            } catch (_: Throwable) {
+            }
+
+            if (startRet != 0) {
+                try {
+                    pipe[0].close()
+                } catch (_: Throwable) {
+                }
+                val detail = try {
+                    shizukuSvc.lastStatus
+                } catch (_: Throwable) {
+                    "code=$startRet"
+                }
+                RecorderStateHolder.update {
+                    it.copy(statusMessage = "Shizuku 音频启动失败：$detail")
+                }
+                return false
+            }
+            pipeReadFd = pipe[0]
+        }
+
+        val targetFile = if (currentMode == RecordMode.PLAN_A_SYSTEM_MUX && !isReplay) {
+            File(GallerySaver.getRawVideoDir(applicationContext), GallerySaver.generateFileName("RawVideo"))
+        } else {
+            File(cacheDir, GallerySaver.generateFileName("ShizukuRec"))
+        }
+        val replayDir = if (isReplay) File(cacheDir, "replay_buf/session_${System.currentTimeMillis()}") else null
+
+        currentOutputFile = targetFile
+        currentReplayDir = replayDir
+        startWallTimeMs = System.currentTimeMillis()
+
+        return try {
+            val avRecorder = ScreenAudioVideoRecorder(
+                mediaProjection = projection,
+                outputFile = targetFile,
+                width = recW,
+                height = recH,
+                dpi = dpi,
+                videoBitrate = quality.bitrate,
+                fps = fps,
+                audioPipeReadFd = pipeReadFd,
+                audioSampleRate = sampleRate,
+                replaySegmentDir = replayDir,
+                replayWindowMinutes = replayMinutes
+            )
+            avRecorder.start()
+            recorder = avRecorder
+            isSessionRecording = true
+
+            val modeLabel = when {
+                isReplay -> "回溯缓存中（保留最近 ${replayMinutes} 分钟 · 点保存即锁定）"
+                autoTriggered -> "已自动开始录屏录音"
+                currentMode == RecordMode.PLAN_A_SYSTEM_MUX -> "方案 A：无声录屏中"
+                else -> "方案 B：Shizuku 实时音画录制中"
+            }
+
+            RecorderStateHolder.update {
+                it.copy(
+                    isRecording = true,
+                    activeMode = currentMode,
+                    activeTriggerMode = activeTriggerMode,
+                    isReplayBuffering = isReplay,
+                    isReplayCommitted = false,
+                    replayWindowMinutes = replayMinutes,
+                    elapsedSec = 0L,
+                    audioPeak = 0,
+                    audioBytesWritten = 0L,
+                    statusMessage = modeLabel
+                )
+            }
+            updateNotification(modeLabel)
+
+            if (showFloating) {
+                mainHandler.post {
+                    showFloatingPill(isReplayUncommitted = isReplay)
+                }
+            }
+            if (autoTriggered) {
+                showToast(if (isReplay) "检测到通话，已开始静默回溯缓存" else "检测到通话，已自动开始录屏录音")
+            }
+
+            startTimerLoop()
+            true
+        } catch (t: Throwable) {
+            RecorderStateHolder.update {
+                it.copy(isRecording = false, statusMessage = "录屏启动失败：${t.message}")
+            }
+            endRecordingSession(saveOutput = false)
+            false
+        }
+    }
+
+    private fun handleCommitReplay() {
+        val rec = recorder ?: return
+        if (!isSessionRecording) return
+        rec.commitReplay()
+        val mins = AppSettings.getReplayMinutes(this)
+        RecorderStateHolder.update {
+            it.copy(
+                isReplayCommitted = true,
+                statusMessage = "✅ 已锁定保存！包含此前最多 $mins 分钟并继续录制，挂断或点停止即合并保存"
+            )
+        }
+        mainHandler.post {
+            floatingOverlay?.setReplayUiState(isReplayUncommitted = false)
+        }
+        showToast("已锁定保存（含前 $mins 分钟），通话结束将自动合并")
+    }
+
+    private fun handleStopRecordingOnly() {
+        scope.launch {
+            endRecordingSession(saveOutput = true)
+            if (!isMonitoringActive) {
+                releaseProjection()
+                stopSelf()
+            } else {
+                val scopeLabel = if (AppSettings.getAutoCallScope(applicationContext) == AutoCallScope.WECHAT_ONLY) "微信通话" else "任意语音通话"
+                updateNotification("监听中：等待${scopeLabel}")
+            }
+        }
+    }
+
+    private fun handleStopAll() {
+        scope.launch {
+            stopAllInternal(saveOutput = isSessionRecording)
+            stopSelf()
+        }
+    }
+
+    private fun stopAllInternal(saveOutput: Boolean) {
+        isMonitoringActive = false
+        monitorJob?.cancel()
+        monitorJob = null
+
+        endRecordingSession(saveOutput = saveOutput)
+        releaseProjection()
+
+        RecorderStateHolder.update {
+            it.copy(
+                isRecording = false,
+                isMonitoring = false,
+                isReplayBuffering = false,
+                isReplayCommitted = false,
+                audioPeak = 0
+            )
+        }
+    }
+
+    private fun startTimerLoop() {
+        timerJob?.cancel()
+        timerJob = scope.launch {
+            while (isActive && isSessionRecording) {
+                delay(500)
+                val sec = (System.currentTimeMillis() - startWallTimeMs) / 1000L
+                val isReplay = RecorderStateHolder.state.value.isReplayBuffering
+                val isCommitted = recorder?.isReplayCommitted() == true
+                val uncommittedReplay = isReplay && !isCommitted
+
+                var peak = 0
+                var writtenBytes = 0L
+                if (currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME) {
+                    try {
+                        val svc = ShizukuManager.getOrBindService(applicationContext)
+                        if (svc != null) {
+                            peak = svc.lastPeak
+                            writtenBytes = svc.bytesWritten
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                val timeStr = String.format("%02d:%02d", sec / 60, sec % 60)
+                val kb = writtenBytes / 1024L
+                val liveMsg = when {
+                    uncommittedReplay -> "回溯缓存中 $timeStr · 已录音频 ${kb}KB（点“保存”可保留前 ${AppSettings.getReplayMinutes(applicationContext)} 分钟）"
+                    isReplay && isCommitted -> "✅ 已锁定保存 $timeStr · 含历史回溯 · 音频 ${kb}KB"
+                    currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME -> "方案 B 录制中 $timeStr · 已录音频 ${kb}KB · 峰值 $peak"
+                    else -> "方案 A 无声录屏中 $timeStr"
+                }
+
+                RecorderStateHolder.update {
+                    it.copy(
+                        elapsedSec = sec,
+                        audioPeak = peak,
+                        audioBytesWritten = writtenBytes,
+                        isReplayCommitted = isCommitted,
+                        statusMessage = liveMsg
+                    )
+                }
+                updateNotification(liveMsg)
+                val pillLabel = if (uncommittedReplay) "回溯 $timeStr" else timeStr
+                mainHandler.post {
+                    floatingOverlay?.updateTimer(pillLabel, peak, uncommittedReplay)
+                }
+            }
+        }
+    }
+
+    private fun endRecordingSession(saveOutput: Boolean) {
+        if (!isSessionRecording && recorder == null) return
+        isSessionRecording = false
+        timerJob?.cancel()
+        timerJob = null
+
+        mainHandler.post {
+            floatingOverlay?.hide()
+            floatingOverlay = null
+        }
+
+        var shizukuFinalStatus = ""
+        if (currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME) {
+            try {
+                shizukuFinalStatus = ShizukuManager.getOrBindServiceBlockingStatus()
+                // Only stop capture (keep UserService bound if monitoring is still active!)
+                if (isMonitoringActive) {
+                    ShizukuManager.stopCaptureOnly()
+                } else {
+                    ShizukuManager.unbindService()
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        val stats = try {
+            recorder?.stop()
+        } catch (_: Throwable) {
+            null
+        }
+        recorder = null
+
+        val endWallTimeMs = System.currentTimeMillis()
+        val file = currentOutputFile
+        val replayDir = currentReplayDir
+        currentOutputFile = null
+        currentReplayDir = null
+
+        if (!saveOutput || stats == null) {
+            cleanupReplayDir(replayDir)
+            RecorderStateHolder.update {
+                it.copy(isRecording = false, isReplayBuffering = false, isReplayCommitted = false, audioPeak = 0)
+            }
+            return
+        }
+
+        // Case 1: Replay Buffer Mode
+        if (stats.replayMode) {
+            val validSegments = stats.segments.filter { it.exists() && it.length() > 1024 }
+            if (validSegments.isEmpty()) {
+                cleanupReplayDir(replayDir)
+                RecorderStateHolder.update {
+                    it.copy(
+                        isRecording = false,
+                        isReplayBuffering = false,
+                        isReplayCommitted = false,
+                        audioPeak = 0,
+                        statusMessage = "通话时间过短，未生成可保存的回溯片段"
+                    )
+                }
+                return
+            }
+
+            if (!stats.replayCommitted) {
+                val durSec = ((endWallTimeMs - startWallTimeMs) / 1000L).coerceAtLeast(1L)
+                val pending = PendingReplayReview(
+                    replayDirPath = replayDir?.absolutePath ?: "",
+                    segmentPaths = validSegments.map { it.absolutePath },
+                    durationSec = durSec
+                )
+                RecorderStateHolder.update {
+                    it.copy(
+                        isRecording = false,
+                        isReplayBuffering = false,
+                        isReplayCommitted = false,
+                        audioPeak = 0,
+                        pendingReplayReview = pending,
+                        statusMessage = "通话已结束，待确认是否保存刚刚的回溯缓存（约 ${durSec} 秒，共 ${validSegments.size} 段）"
+                    )
+                }
+                promptUserForPendingReplay(pending)
+                return
+            }
+
+            // Already committed during call -> concatenate & save immediately
+            finalizeReplaySave(validSegments, replayDir)
+            return
+        }
+
+        // Case 2: Normal Single-File Mode
+        if (file == null || !file.exists() || file.length() == 0L) {
+            RecorderStateHolder.update { it.copy(isRecording = false, audioPeak = 0) }
+            return
+        }
+
+        if (currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME) {
+            val prefix = if (activeTriggerMode == TriggerMode.AUTO_FULL) "CallRec_Auto" else "CallRec_Shizuku"
+            val galleryName = GallerySaver.generateFileName(prefix)
+            val uri = GallerySaver.saveVideoToGallery(applicationContext, file, galleryName)
+            file.delete()
+            val audioSummary = if (stats.hasAudioTrack) {
+                "✅ 含音画双轨（视频 ${stats.videoFramesWritten} 帧 / 音频 ${stats.audioFramesWritten} 帧）"
+            } else {
+                "⚠️ 仅画面未录到音频轨（收到 ${stats.audioPcmBytesRead}B，$shizukuFinalStatus）"
+            }
+            RecorderStateHolder.update {
+                it.copy(
+                    isRecording = false,
+                    audioPeak = 0,
+                    lastOutputUri = uri?.toString(),
+                    lastOutputPath = if (uri != null) "${GallerySaver.RELATIVE_DIR}/$galleryName" else null,
+                    statusMessage = if (uri != null) {
+                        "录制完成！$audioSummary\n已保存到录像库：$galleryName"
+                    } else {
+                        "录制完成，但保存到相册失败"
+                    }
+                )
+            }
+            if (uri != null && activeTriggerMode == TriggerMode.AUTO_FULL) {
+                showToast("通话结束，录屏已自动保存到录像库")
+            }
+        } else {
+            val rawRecord = RawVideoRecord(
+                filePath = file.absolutePath,
+                fileName = file.name,
+                startWallTimeMs = startWallTimeMs,
+                endWallTimeMs = endWallTimeMs,
+                durationMs = (endWallTimeMs - startWallTimeMs).coerceAtLeast(1000L)
+            )
+            RecorderStateHolder.update {
+                it.copy(
+                    isRecording = false,
+                    audioPeak = 0,
+                    pendingRawVideo = rawRecord,
+                    statusMessage = "无声录屏已保存，正在自动检索匹配的系统通话录音..."
+                )
+            }
+            PlanACoordinator.autoMatchAndMux(applicationContext, rawRecord)
+        }
+    }
+
+    private fun handleSavePendingReplay() {
+        val pending = RecorderStateHolder.state.value.pendingReplayReview ?: return
+        dismissReplayPrompts()
+        RecorderStateHolder.update { it.copy(pendingReplayReview = null) }
+        scope.launch {
+            val segments = pending.segmentPaths.map { File(it) }
+            val dir = pending.replayDirPath.takeIf { it.isNotBlank() }?.let { File(it) }
+            finalizeReplaySave(segments, dir)
+            if (!isMonitoringActive && !isSessionRecording) {
+                stopSelf()
+            }
+        }
+    }
+
+    private fun handleDiscardPendingReplay() {
+        val pending = RecorderStateHolder.state.value.pendingReplayReview ?: return
+        dismissReplayPrompts()
+        scope.launch {
+            pending.segmentPaths.forEach { File(it).delete() }
+            pending.replayDirPath.takeIf { it.isNotBlank() }?.let { cleanupReplayDir(File(it)) }
+            RecorderStateHolder.update {
+                it.copy(
+                    pendingReplayReview = null,
+                    statusMessage = "已确认丢弃本次回溯缓存，零空间占用"
+                )
+            }
+            showToast("已丢弃本次回溯缓存")
+            if (!isMonitoringActive && !isSessionRecording) {
+                stopSelf()
+            }
+        }
+    }
+
+    private fun finalizeReplaySave(segments: List<File>, replayDir: File?) {
+        RecorderStateHolder.update {
+            it.copy(
+                isRecording = false,
+                isMuxing = true,
+                statusMessage = "正在无损拼接回溯片段（共 ${segments.size} 段）..."
+            )
+        }
+        val mergedTemp = File(cacheDir, GallerySaver.generateFileName("ReplayMerged"))
+        val concatRes = Mp4Concatenator.concat(segments, mergedTemp)
+        cleanupReplayDir(replayDir)
+
+        concatRes.onSuccess { mergedFile ->
+            val galleryName = GallerySaver.generateFileName("CallRec_Replay")
+            val uri = GallerySaver.saveVideoToGallery(applicationContext, mergedFile, galleryName)
+            mergedFile.delete()
+            RecorderStateHolder.update {
+                it.copy(
+                    isRecording = false,
+                    isReplayBuffering = false,
+                    isReplayCommitted = false,
+                    isMuxing = false,
+                    audioPeak = 0,
+                    lastOutputUri = uri?.toString(),
+                    lastOutputPath = if (uri != null) "${GallerySaver.RELATIVE_DIR}/$galleryName" else null,
+                    statusMessage = if (uri != null) {
+                        "✅ 回溯视频已拼接保存至录像库：$galleryName"
+                    } else {
+                        "回溯拼接完成，但写入相册失败"
+                    }
+                )
+            }
+            if (uri != null) showToast("回溯录屏已保存到录像库与相册")
+        }.onFailure { err ->
+            mergedTemp.delete()
+            RecorderStateHolder.update {
+                it.copy(
+                    isRecording = false,
+                    isReplayBuffering = false,
+                    isReplayCommitted = false,
+                    isMuxing = false,
+                    audioPeak = 0,
+                    statusMessage = "回溯片段拼接失败：${err.message}"
+                )
+            }
+        }
+    }
+
+    private fun promptUserForPendingReplay(pending: PendingReplayReview) {
+        postReplayPromptNotification(pending)
+        mainHandler.post {
+            try {
+                replayConfirmOverlay?.hide()
+                val overlay = ReplayConfirmOverlay(
+                    context = applicationContext,
+                    onSaveClicked = {
+                        startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                            action = ACTION_SAVE_PENDING_REPLAY
+                        })
+                    },
+                    onDiscardClicked = {
+                        startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                            action = ACTION_DISCARD_PENDING_REPLAY
+                        })
+                    }
+                )
+                overlay.show(pending.durationSec, pending.segmentPaths.size)
+                replayConfirmOverlay = overlay
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun dismissReplayPrompts() {
+        mainHandler.post {
+            replayConfirmOverlay?.hide()
+            replayConfirmOverlay = null
+        }
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(REPLAY_PROMPT_NOTIFICATION_ID)
+    }
+
+    private fun postReplayPromptNotification(pending: PendingReplayReview) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val ch = NotificationChannel(
+            PROMPT_CHANNEL_ID,
+            "回溯保存确认提醒",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "通话结束时提醒确认是否保存回溯录屏"
+        }
+        nm.createNotificationChannel(ch)
+
+        val saveIntent = PendingIntent.getService(
+            this,
+            10,
+            Intent(this, ScreenCaptureService::class.java).apply { action = ACTION_SAVE_PENDING_REPLAY },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val discardIntent = PendingIntent.getService(
+            this,
+            11,
+            Intent(this, ScreenCaptureService::class.java).apply { action = ACTION_DISCARD_PENDING_REPLAY },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val openIntent = PendingIntent.getActivity(
+            this,
+            12,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val timeStr = String.format("%02d:%02d", pending.durationSec / 60, pending.durationSec % 60)
+        val n = NotificationCompat.Builder(this, PROMPT_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_save)
+            .setContentTitle("通话已结束，是否保存回溯录屏？")
+            .setContentText("已缓存约 $timeStr（共 ${pending.segmentPaths.size} 段），点击决定保存或丢弃")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(false)
+            .setContentIntent(openIntent)
+            .addAction(android.R.drawable.ic_menu_save, "保存至录像库", saveIntent)
+            .addAction(android.R.drawable.ic_menu_delete, "确认丢弃", discardIntent)
+            .build()
+        nm.notify(REPLAY_PROMPT_NOTIFICATION_ID, n)
+    }
+
+    private fun cleanupReplayDir(dir: File?) {
+        if (dir == null) return
+        try {
+            dir.listFiles()?.forEach { it.delete() }
+            dir.delete()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun releaseProjection() {
+        val proj = mediaProjection
+        mediaProjection = null
+        if (proj != null) {
+            try {
+                proj.unregisterCallback(projectionCallback)
+            } catch (_: Throwable) {
+            }
+            try {
+                proj.stop()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun showFloatingPill(isReplayUncommitted: Boolean) {
+        try {
+            val overlay = FloatingControlOverlay(
+                context = applicationContext,
+                onCommitReplayClicked = {
+                    val intent = Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                        action = ACTION_COMMIT_REPLAY
+                    }
+                    startService(intent)
+                },
+                onStopClicked = {
+                    val intent = Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                        action = ACTION_STOP_RECORDING
+                    }
+                    startService(intent)
+                }
+            )
+            overlay.show(isReplayUncommitted)
+            floatingOverlay = overlay
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun showToast(msg: String) {
+        mainHandler.post {
+            Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun computeRecordingMetrics(maxShortEdge: Int): Triple<Int, Int, Int> {
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val dm = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(dm)
+        val rawW = dm.widthPixels
+        val rawH = dm.heightPixels
+        val shortEdge = minOf(rawW, rawH)
+        val scale = if (shortEdge > maxShortEdge) maxShortEdge.toFloat() / shortEdge else 1f
+        val targetW = ((rawW * scale).toInt() / 2) * 2
+        val targetH = ((rawH * scale).toInt() / 2) * 2
+        return Triple(targetW.coerceAtLeast(480), targetH.coerceAtLeast(480), dm.densityDpi)
+    }
+
+    private fun createNotificationChannel() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val ch = NotificationChannel(
+            CHANNEL_ID,
+            "通话录屏服务",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "通话录屏前台保活、自动监听与快捷控制"
+        }
+        nm.createNotificationChannel(ch)
+    }
+
+    private fun buildNotification(content: String): Notification {
+        val openIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("通话录屏助手")
+            .setContentText(content)
+            .setOngoing(true)
+            .setContentIntent(openIntent)
+
+        val state = RecorderStateHolder.state.value
+        if (state.isRecording && state.isReplayBuffering && !state.isReplayCommitted) {
+            val saveIntent = PendingIntent.getService(
+                this,
+                2,
+                Intent(this, ScreenCaptureService::class.java).apply { action = ACTION_COMMIT_REPLAY },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            builder.addAction(android.R.drawable.ic_menu_save, "保存回溯", saveIntent)
+        }
+        if (state.isRecording) {
+            val stopRecIntent = PendingIntent.getService(
+                this,
+                1,
+                Intent(this, ScreenCaptureService::class.java).apply { action = ACTION_STOP_RECORDING },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            builder.addAction(android.R.drawable.ic_media_pause, "停止录屏", stopRecIntent)
+        }
+        if (isMonitoringActive) {
+            val stopAllIntent = PendingIntent.getService(
+                this,
+                3,
+                Intent(this, ScreenCaptureService::class.java).apply { action = ACTION_STOP_ALL },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "退出监听", stopAllIntent)
+        }
+
+        return builder.build()
+    }
+
+    private fun updateNotification(content: String) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(NOTIFICATION_ID, buildNotification(content))
+    }
+}
