@@ -1,0 +1,25 @@
+# Local toolchain & SDK (downloaded inside project directory)
+.toolchain/
+probe_samples/
+keystore.properties
+
+# Gradle & Android Studio
+.gradle/
+.idea/
+*.iml
+local.properties
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS & Temp
+.DS_Store
+Thumbs.db
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.log
