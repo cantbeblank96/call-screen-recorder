@@ -112,7 +112,7 @@ class SettingsFragment : Fragment() {
         binding.tvSettingsGuideSubtitle.text = "已识别：$brandLabel · 一步一步直达系统设置"
 
         binding.tvDeviceAbout.text = buildString {
-            append("通话录屏助手 v0.4.0\n")
+            append("通话录屏助手 v0.4.1\n")
             append("设备：${Build.MANUFACTURER} ${Build.MODEL}\n")
             append("系统：Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         }

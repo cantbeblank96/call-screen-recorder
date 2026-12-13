@@ -135,12 +135,12 @@ object DeviceGuideProvider {
                         number = seq++,
                         title = if (isLegacyMagic) "启动 Shizuku 服务（MagicUI 6.x 专属方式）" else "启动 Shizuku 服务",
                         description = if (isLegacyMagic) {
-                            "荣耀 MagicUI 6.x 隐藏了原生无线调试入口，推荐以下任一方式激活一次（开启“仅充电模式 ADB”后拔线可长期运行，直到重启）：\n" +
-                                "• 方式 A（插电脑）：连上电脑运行项目 scripts/一键安装并激活.bat，10 秒自动完成；\n" +
+                            "荣耀 MagicUI 6.x 隐藏了原生无线调试入口，且直接插线启动后拔线容易被系统终止。最省事防掉线方式：\n" +
+                                "• 方式 A（推荐 · 绿色一键包）：让手机与电脑连同一 Wi-Fi，USB 选「仅充电」，解压并双击 Release 里的「Windows一键安装激活包」→ 选 [1] 按提示先拔线再无线启动，拔线后不重启一直有效；\n" +
                                 "• 方式 B（免电脑）：用另一台安卓手机装「甲壳虫 ADB 助手」，两机连线 3 秒激活。"
                         } else {
                             "• 若开发人员选项中有【无线调试】：打开无线调试 → 使用配对码配对设备 → 在 Shizuku 通知栏填入 6 位配对码即可免电脑启动；\n" +
-                                "• 若找不到无线调试入口：插电脑运行一次激活脚本（或用另一台手机通过甲壳虫 ADB 助手激活），开启“仅充电模式 ADB”后拔线可长期运行。"
+                                "• 若找不到无线调试入口：下载 Release 里的「Windows一键安装激活包」，USB 选「仅充电」并连同一 Wi-Fi，双击按提示脱线启动即可长期稳定运行。"
                         },
                         isDone = shizukuStage == ShizukuSetupStage.RUNNING_NOT_AUTHORIZED || shizukuStage == ShizukuSetupStage.READY,
                         badgeText = if (shizukuStage == ShizukuSetupStage.RUNNING_NOT_AUTHORIZED || shizukuStage == ShizukuSetupStage.READY) "运行中" else "未运行",

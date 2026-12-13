@@ -2,6 +2,7 @@
 .toolchain/
 probe_samples/
 keystore.properties
+release/
 
 # Gradle & Android Studio
 .gradle/

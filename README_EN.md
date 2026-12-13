@@ -56,8 +56,9 @@ In **Plan B**, Shizuku runs a persistent local service under ADB Shell (`com.and
    * **Most Android 11+ devices (Xiaomi, OPPO/OnePlus, vivo, Samsung, Pixel, newer Honor MagicOS 7+/8+) — No PC needed**:
      Enable `Developer Options → Wireless Debugging` and pair with Shizuku using the 6-digit pairing code.
    * **Older Honor MagicUI 6.x / Huawei EMUI devices (without Wireless Debugging UI)**:
-     * **Critical anti-stop setting**: Enable **`Allow ADB debugging in charge only mode`** in Developer Options, and disable auto-manage in `App Launch` (keep auto-launch / secondary launch / run in background enabled).
-     * Activate once via PC (`scripts/一键安装并激活.bat`) or a second Android phone (via Bugjaeger/ADB OTG) — once activated, **you can unplug the cable and Shizuku stays running until reboot**.
+     * **Critical anti-stop setting**: Enable **`Allow ADB debugging in charge only mode`** in Developer Options, and toggle off auto-manage in `App Launch` (keeping auto-launch / secondary launch / run in background enabled).
+     * **Zero-CLI Portable Activator (Recommended)**: Download the **Windows One-Click Installer & Activator Bundle (`.zip`)** from Releases (includes minimal ADB + both APKs, no dev tools needed). Connect phone & PC to the same Wi-Fi, plug in with USB set to **Charge Only**, double-click the `.bat`, and follow the prompt to unplug before wireless activation — **Shizuku stays running cable-free until reboot** (after a reboot, simply pick option `[2]` to reactivate in seconds).
+     * **PC-free option**: Activate via a second Android phone using Bugjaeger/ADB OTG.
 3. Return to CallScreenRecorder, tap **Authorize Shizuku → Allow all the time**, and you're ready to record!
 
 > 📖 Full brand-by-brand setup guide (Chinese): [docs/device-setup-guide.md](docs/device-setup-guide.md)
