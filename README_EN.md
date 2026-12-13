@@ -1,0 +1,96 @@
+<p align="center">
+  <img src="docs/app-icon.png" width="120" height="120" alt="CallScreenRecorder Logo" />
+</p>
+
+<h1 align="center">CallScreenRecorder</h1>
+
+<p align="center">
+  <a href="README.md">简体中文</a> | <strong>English</strong>
+</p>
+
+<p align="center">
+  A rootless Android 10+ screen &amp; call recorder that bypasses the "microphone occupied" block during WeChat/VoIP calls, featuring Automatic Call Recording and Replay Buffer.
+</p>
+
+---
+
+## Key Features
+
+### 1. Dual Audio Engines (Adaptive Across Devices)
+* **Plan B — Shizuku Rootless Real-Time Capture (Recommended)**
+  * Uses the open-source privilege bridge [Shizuku](https://github.com/RikkaApps/Shizuku) (UID 2000 / `com.android.shell`) to bypass standard Android microphone exclusivity and silence enforcement during `MODE_IN_COMMUNICATION` VoIP calls — **no root required**.
+  * Streams PCM audio from a privileged `UserService` over a `ParcelFileDescriptor` pipe, encoding and muxing in real time with `MediaProjection` H.264 video directly into the system Gallery (`Movies/CallScreenRecorder/`).
+  * Supports 6 selectable audio sources (`MIC`, `VOICE_COMMUNICATION`, `VOICE_CALL`, `VOICE_DOWNLINK`, `VOICE_RECOGNITION`, `UNPROCESSED`), `1.0x – 4.0x` software gain boost, live audio level meter, and automatic recovery when a call starts after recording has begun.
+  * Bundles an offline Shizuku installer and a 3-step setup wizard inside the app.
+* **Plan A — Silent Screen Capture + OEM Call Recording Auto-Mux**
+  * Captures video without touching the microphone (zero conflict, Bluetooth headset friendly), then automatically scans OEM call/app recording folders (Xiaomi/HyperOS, OPPO/OnePlus ColorOS, vivo OriginOS, Huawei/Honor, Samsung), aligns timestamps, and losslessly muxes audio + video into a single MP4.
+  * Includes an automatic device compatibility detector that clearly warns users when their phone does not support built-in WeChat call recording.
+
+### 2. Three Trigger Modes (Including Replay Buffer)
+* **Manual Mode**: Standard one-tap start/stop with a draggable floating control pill.
+* **Auto Full Recording**: Low-power background standby monitor that automatically starts recording when a **WeChat-only** or **Any VoIP call** (WeChat, QQ, DingTalk, Feishu, etc.) connects, and saves automatically upon hangup.
+* **Replay Buffer (Time-Shift Rolling Capture)**:
+  * Inspired by OBS Replay Buffer and dashcams: silently records rolling 30-second MP4 segments covering the last **1 – 30 minutes** (default 10 min) during a call, automatically pruning older chunks to save storage.
+  * Whenever an important moment happens, tap **Save** on the floating pill to lock in the preceding N minutes and continue recording seamlessly until the call ends — losslessly concatenated into one continuous MP4.
+  * If the call ends before you tap Save (e.g. the other party hangs up first), a **post-call confirmation dialog** pops up so you can still choose **Save to Library** or **Discard** without accidentally losing important conversations.
+
+### 3. Dedicated Video Library & Per-Device Setup Wizard
+* Clean 3-tab Material 3 navigation (**Record / Library / Settings**).
+* Dedicated **Video Library** with real first-frame thumbnails, duration badges, mode filters, Play / Share / Rename / Delete actions, and Plan A raw video management.
+* Built-in **Per-Device Setup Wizard**: automatically detects your phone brand and Android version (Honor MagicUI/MagicOS, Huawei, Xiaomi, OPPO/OnePlus, vivo/iQOO, Samsung/Pixel) and displays tailored step-by-step instructions with one-tap shortcuts straight to the relevant system settings screens.
+
+---
+
+## How It Works
+
+During an active VoIP call (`AudioManager.MODE_IN_COMMUNICATION`), Android prevents regular third-party apps from sharing the microphone (either throwing an error or delivering all-zero silence) and blocks `AudioPlaybackCapture` from capturing `USAGE_VOICE_COMMUNICATION` streams.
+
+In **Plan B**, Shizuku runs a persistent local service under ADB Shell (`com.android.shell`, UID 2000), which on Android 11+ holds `RECORD_AUDIO` and `CAPTURE_AUDIO_OUTPUT`. CallScreenRecorder binds a `Shizuku.UserService`, initializes a valid `com.android.shell` `AttributionSource` / `ContextImpl` for Android 12+, captures audio without disrupting the WeChat call, and pipes PCM frames back for real-time AAC + H.264 muxing.
+
+---
+
+## Quick Start & Brand-Specific Tips
+
+1. Install the latest Release APK and open the built-in **Device Setup Wizard** (in the **Settings** tab or the **Record** banner).
+2. **Activate Shizuku (choose the easiest method for your phone)**:
+   * **Most Android 11+ devices (Xiaomi, OPPO/OnePlus, vivo, Samsung, Pixel, newer Honor MagicOS 7+/8+) — No PC needed**:
+     Enable `Developer Options → Wireless Debugging` and pair with Shizuku using the 6-digit pairing code.
+   * **Older Honor MagicUI 6.x / Huawei EMUI devices (without Wireless Debugging UI)**:
+     * **Critical anti-stop setting**: Enable **`Allow ADB debugging in charge only mode`** in Developer Options, and disable auto-manage in `App Launch` (keep auto-launch / secondary launch / run in background enabled).
+     * Activate once via PC (`scripts/一键安装并激活.bat`) or a second Android phone (via Bugjaeger/ADB OTG) — once activated, **you can unplug the cable and Shizuku stays running until reboot**.
+3. Return to CallScreenRecorder, tap **Authorize Shizuku → Allow all the time**, and you're ready to record!
+
+> 📖 Full brand-by-brand setup guide (Chinese): [docs/device-setup-guide.md](docs/device-setup-guide.md)
+
+---
+
+## Building From Source
+
+### Requirements
+* JDK 17, Android SDK (API 35), Gradle 8.10+ (Gradle Wrapper included)
+
+### Steps
+1. *(Optional)* Place the official [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku/releases) APK at `app/src/main/assets/shizuku.apk` to enable the built-in offline installer.
+2. Build Debug APK:
+   ```bash
+   ./gradlew assembleDebug
+   ```
+3. Build Signed Release APK:
+   * Copy `keystore.properties.example` to `keystore.properties` (gitignored) and fill in your keystore credentials.
+   * Run `./gradlew assembleRelease` (or `scripts/build-release.bat` on Windows to copy output into `release/`).
+
+---
+
+## Privacy & Legal Notice
+
+* All recording, rolling buffer caching, and A/V muxing happen **100% locally offline** on your device. No telemetry, no cloud uploads, no personal data collection.
+* Always comply with local laws and regulations. **Obtain explicit consent from all call participants before recording any conversation.** Users bear sole responsibility for how they use this software.
+
+---
+
+## License & Commercial Use
+
+* Licensed under the **CallScreenRecorder Non-Commercial Source-Available License** (see [LICENSE](LICENSE)):
+  * ✅ **Personal & Non-Commercial Use**: Free to download, use, study, modify, fork, and share for strictly personal or non-commercial purposes (retain copyright & license notices).
+  * ❌ **Commercial Use Restricted**: Any commercial use of this project or any forked/modified derivative requires **prior written authorization from the author**.
+* Thanks to [Shizuku](https://github.com/RikkaApps/Shizuku) for making rootless privileged Android APIs accessible.
