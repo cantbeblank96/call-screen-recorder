@@ -7,6 +7,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.media.projection.MediaProjection
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.Surface
@@ -61,8 +62,14 @@ class ScreenAudioVideoRecorder(
     private val maxHistoricalSegments: Int = ceil((replayWindowMinutes * 60.0) / 30.0).toInt().coerceAtLeast(1)
 
     private val running = AtomicBoolean(false)
+    private val paused = AtomicBoolean(false)
     private val replayCommitted = AtomicBoolean(false)
     private val muxerLock = Any()
+
+    @Volatile
+    private var pauseStartNs = 0L
+    @Volatile
+    private var totalPausedNs = 0L
 
     private var videoCodec: MediaCodec? = null
     private var audioCodec: MediaCodec? = null
@@ -108,6 +115,33 @@ class ScreenAudioVideoRecorder(
     }
 
     fun isReplayCommitted(): Boolean = replayCommitted.get()
+
+    fun isPaused(): Boolean = paused.get()
+
+    fun pause() {
+        if (!running.get()) return
+        if (paused.compareAndSet(false, true)) {
+            pauseStartNs = System.nanoTime()
+            Log.i(TAG, "Recorder paused")
+        }
+    }
+
+    fun resume() {
+        if (!running.get()) return
+        if (paused.compareAndSet(true, false)) {
+            val delta = (System.nanoTime() - pauseStartNs).coerceAtLeast(0L)
+            synchronized(muxerLock) {
+                totalPausedNs += delta
+            }
+            try {
+                videoCodec?.setParameters(Bundle().apply {
+                    putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
+                })
+            } catch (_: Throwable) {
+            }
+            Log.i(TAG, "Recorder resumed (paused ${delta / 1_000_000L}ms)")
+        }
+    }
 
     fun start() {
         if (isReplayMode && replaySegmentDir != null) {
@@ -317,6 +351,7 @@ class ScreenAudioVideoRecorder(
             muxer = newMuxer
             muxerStarted = true
             segmentStartTimeNs = System.nanoTime()
+            totalPausedNs = 0L
             segmentAudioBasePtsUs = -1L
             lastSegmentVideoPtsUs = -1L
             lastSegmentAudioPtsUs = -1L
@@ -336,6 +371,7 @@ class ScreenAudioVideoRecorder(
         if (ready) {
             muxer?.start()
             segmentStartTimeNs = System.nanoTime()
+            totalPausedNs = 0L
             segmentAudioBasePtsUs = -1L
             lastSegmentVideoPtsUs = -1L
             lastSegmentAudioPtsUs = -1L
@@ -378,9 +414,9 @@ class ScreenAudioVideoRecorder(
                         }
                     }
                     synchronized(muxerLock) {
-                        if (muxerStarted && videoTrackIndex >= 0) {
+                        if (muxerStarted && videoTrackIndex >= 0 && !paused.get()) {
                             rotateSegmentIfNeededLocked(isKeyFrame)
-                            var pts = ((System.nanoTime() - segmentStartTimeNs) / 1000L).coerceAtLeast(0L)
+                            var pts = ((System.nanoTime() - segmentStartTimeNs - totalPausedNs) / 1000L).coerceAtLeast(0L)
                             if (pts <= lastSegmentVideoPtsUs) pts = lastSegmentVideoPtsUs + 1000L
                             lastSegmentVideoPtsUs = pts
                             info.presentationTimeUs = pts
@@ -409,6 +445,7 @@ class ScreenAudioVideoRecorder(
                 while (running.get()) {
                     val read = fis.read(tempBuf)
                     if (read <= 0) break
+                    if (paused.get()) continue
                     audioPcmBytesRead += read
 
                     var offset = 0

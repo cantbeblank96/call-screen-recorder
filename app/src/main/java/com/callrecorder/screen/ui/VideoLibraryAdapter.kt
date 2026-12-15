@@ -6,10 +6,12 @@ import android.os.Build
 import android.util.LruCache
 import android.util.Size
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.callrecorder.screen.databinding.ItemVideoCardBinding
 import com.callrecorder.screen.recorder.SavedVideoItem
+import com.callrecorder.screen.recorder.VideoMetaStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -23,18 +25,53 @@ class VideoLibraryAdapter(
     private val scope: CoroutineScope,
     private val onPlay: (SavedVideoItem) -> Unit,
     private val onShare: (SavedVideoItem) -> Unit,
-    private val onRename: (SavedVideoItem) -> Unit,
-    private val onDelete: (SavedVideoItem) -> Unit
+    private val onManageTags: (SavedVideoItem) -> Unit,
+    private val onOpenMenu: (SavedVideoItem) -> Unit,
+    private val onSelectionChanged: (Int) -> Unit
 ) : RecyclerView.Adapter<VideoLibraryAdapter.VideoViewHolder>() {
 
     private var items: List<SavedVideoItem> = emptyList()
     private val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+    private val thumbCache = object : LruCache<Long, Bitmap>(28) {}
 
-    private val thumbCache = object : LruCache<Long, Bitmap>(24) {}
+    var isMultiSelectMode: Boolean = false
+        private set
+
+    private val selectedIds = LinkedHashSet<Long>()
 
     fun submitList(newItems: List<SavedVideoItem>) {
         items = newItems
+        val validIds = newItems.map { it.id }.toSet()
+        selectedIds.retainAll(validIds)
         notifyDataSetChanged()
+        onSelectionChanged(selectedIds.size)
+    }
+
+    fun getItemAt(position: Int): SavedVideoItem? = items.getOrNull(position)
+
+    fun setMultiSelectMode(enabled: Boolean, initialSelectedId: Long? = null) {
+        isMultiSelectMode = enabled
+        selectedIds.clear()
+        if (enabled && initialSelectedId != null) {
+            selectedIds.add(initialSelectedId)
+        }
+        notifyDataSetChanged()
+        onSelectionChanged(selectedIds.size)
+    }
+
+    fun toggleSelectAll() {
+        if (selectedIds.size == items.size) {
+            selectedIds.clear()
+        } else {
+            selectedIds.clear()
+            selectedIds.addAll(items.map { it.id })
+        }
+        notifyDataSetChanged()
+        onSelectionChanged(selectedIds.size)
+    }
+
+    fun getSelectedItems(): List<SavedVideoItem> {
+        return items.filter { it.id in selectedIds }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VideoViewHolder {
@@ -51,6 +88,9 @@ class VideoLibraryAdapter(
     inner class VideoViewHolder(private val b: ItemVideoCardBinding) : RecyclerView.ViewHolder(b.root) {
 
         fun bind(item: SavedVideoItem) {
+            val pinned = VideoMetaStore.isPinned(context, item.id)
+            val tags = VideoMetaStore.getTags(context, item.id)
+
             b.tvVideoTitle.text = item.displayName
             val sizeMb = item.sizeBytes / (1024.0 * 1024.0)
             val dateStr = dateFmt.format(Date(item.dateAddedSec * 1000L))
@@ -58,16 +98,34 @@ class VideoLibraryAdapter(
 
             val sec = (item.durationMs / 1000L).coerceAtLeast(0L)
             b.tvDurationBadge.text = String.format("%02d:%02d", sec / 60, sec % 60)
+            b.tvPinnedBadge.visibility = if (pinned) View.VISIBLE else View.GONE
 
             b.tvModeTag.text = when {
-                item.displayName.contains("Replay", ignoreCase = true) -> "🏷 回溯录制"
-                item.displayName.contains("Auto", ignoreCase = true) -> "🏷 通话自动录制"
-                item.displayName.contains("Merged", ignoreCase = true) -> "🏷 方案 A 音画合成"
-                item.displayName.contains("RawScreen", ignoreCase = true) -> "🏷 无声录屏"
-                else -> "🏷 方案 B · Shizuku 实时"
+                item.displayName.contains("Replay", ignoreCase = true) -> "回溯录制"
+                item.displayName.contains("Auto", ignoreCase = true) -> "通话自动录制"
+                item.displayName.contains("Merged", ignoreCase = true) -> "方案 A 音画合成"
+                item.displayName.contains("RawScreen", ignoreCase = true) -> "无声录屏"
+                else -> "方案 B · Shizuku 实时"
             }
 
-            // Load thumbnail asynchronously with memory cache
+            if (tags.isNotEmpty()) {
+                b.tvCustomTags.visibility = View.VISIBLE
+                b.tvCustomTags.text = tags.joinToString("  ") { "#$it" }
+            } else {
+                b.tvCustomTags.visibility = View.GONE
+            }
+
+            // Multi-select state
+            b.cbSelect.visibility = if (isMultiSelectMode) View.VISIBLE else View.GONE
+            b.layoutCardActions.visibility = if (isMultiSelectMode) View.GONE else View.VISIBLE
+            b.cbSelect.setOnCheckedChangeListener(null)
+            b.cbSelect.isChecked = item.id in selectedIds
+            b.cbSelect.setOnCheckedChangeListener { _, checked ->
+                if (checked) selectedIds.add(item.id) else selectedIds.remove(item.id)
+                onSelectionChanged(selectedIds.size)
+            }
+
+            // Async thumbnail
             b.ivThumb.tag = item.id
             val cached = thumbCache.get(item.id)
             if (cached != null) {
@@ -87,11 +145,25 @@ class VideoLibraryAdapter(
                 }
             }
 
-            b.ivThumb.setOnClickListener { onPlay(item) }
+            b.root.setOnClickListener {
+                if (isMultiSelectMode) {
+                    if (item.id in selectedIds) selectedIds.remove(item.id) else selectedIds.add(item.id)
+                    b.cbSelect.isChecked = item.id in selectedIds
+                    onSelectionChanged(selectedIds.size)
+                } else {
+                    onPlay(item)
+                }
+            }
+            b.root.setOnLongClickListener {
+                if (!isMultiSelectMode) {
+                    onOpenMenu(item)
+                }
+                true
+            }
             b.btnPlay.setOnClickListener { onPlay(item) }
             b.btnShare.setOnClickListener { onShare(item) }
-            b.btnRename.setOnClickListener { onRename(item) }
-            b.btnDelete.setOnClickListener { onDelete(item) }
+            b.btnTags.setOnClickListener { onManageTags(item) }
+            b.btnMore.setOnClickListener { onOpenMenu(item) }
         }
 
         private fun loadVideoThumbnail(item: SavedVideoItem): Bitmap? {

@@ -77,6 +77,7 @@ data class PendingReplayReview(
 
 data class RecorderUiState(
     val isRecording: Boolean = false,
+    val isPaused: Boolean = false,
     val isMonitoring: Boolean = false,
     val activeMode: RecordMode = RecordMode.PLAN_B_SHIZUKU_REALTIME,
     val activeTriggerMode: TriggerMode = TriggerMode.MANUAL,

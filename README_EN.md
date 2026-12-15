@@ -26,18 +26,19 @@
   * Captures video without touching the microphone (zero conflict, Bluetooth headset friendly), then automatically scans OEM call/app recording folders (Xiaomi/HyperOS, OPPO/OnePlus ColorOS, vivo OriginOS, Huawei/Honor, Samsung), aligns timestamps, and losslessly muxes audio + video into a single MP4.
   * Includes an automatic device compatibility detector that clearly warns users when their phone does not support built-in WeChat call recording.
 
-### 2. Three Trigger Modes (Including Replay Buffer)
-* **Manual Mode**: Standard one-tap start/stop with a draggable floating control pill.
+### 2. Three Trigger Modes (With Pause/Resume & Replay Buffer)
+* **Manual Mode**: Standard one-tap start/stop with **seamless Pause & Resume** (zero A/V drift) from the main screen, floating control pill, or notification bar.
 * **Auto Full Recording**: Low-power background standby monitor that automatically starts recording when a **WeChat-only** or **Any VoIP call** (WeChat, QQ, DingTalk, Feishu, etc.) connects, and saves automatically upon hangup.
 * **Replay Buffer (Time-Shift Rolling Capture)**:
   * Inspired by OBS Replay Buffer and dashcams: silently records rolling 30-second MP4 segments covering the last **1 – 30 minutes** (default 10 min) during a call, automatically pruning older chunks to save storage.
   * Whenever an important moment happens, tap **Save** on the floating pill to lock in the preceding N minutes and continue recording seamlessly until the call ends — losslessly concatenated into one continuous MP4.
   * If the call ends before you tap Save (e.g. the other party hangs up first), a **post-call confirmation dialog** pops up so you can still choose **Save to Library** or **Discard** without accidentally losing important conversations.
 
-### 3. Dedicated Video Library & Per-Device Setup Wizard
-* Clean 3-tab Material 3 navigation (**Record / Library / Settings**).
-* Dedicated **Video Library** with real first-frame thumbnails, duration badges, mode filters, Play / Share / Rename / Delete actions, and Plan A raw video management.
-* Built-in **Per-Device Setup Wizard**: automatically detects your phone brand and Android version (Honor MagicUI/MagicOS, Huawei, Xiaomi, OPPO/OnePlus, vivo/iQOO, Samsung/Pixel) and displays tailored step-by-step instructions with one-tap shortcuts straight to the relevant system settings screens.
+### 3. Rich Video Library, Custom Save Folder & Transparent Sponsorship
+* Clean 3-tab Material 3 navigation (**Record / Library / Settings**) with customizable save folder under `Movies/` or `DCIM/`.
+* Enhanced **Video Library**: first-frame thumbnails, **right-swipe to pin**, **left-swipe quick actions**, **long-press bottom sheet**, **multi-select batch operations (tag / share / delete)**, **custom tags & tag filtering**, and **full local file path & metadata viewer**.
+* Built-in **Per-Device Setup Wizard**: automatically detects your phone brand and Android version (Honor MagicUI/MagicOS, Huawei, Xiaomi, OPPO/OnePlus, vivo/iQOO, Samsung/Pixel) and displays tailored step-by-step instructions with one-tap shortcuts to system settings.
+* **Transparent Open-Source Sponsorship** (see [notes/sponsorship-plan.md](notes/sponsorship-plan.md)): zero third-party ad SDKs, pixel-art 4-tier Sponsor Center (Candy ¥1 / Bread ¥3 / Coffee ¥10 / Custom Red Packet), **cumulative ¥10 auto-upgrade to Lifetime**, escalating lightweight pure-Canvas celebration animations every 2× above ¥10, and a **live Supporter Leaderboard**.
 
 ---
 

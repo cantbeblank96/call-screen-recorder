@@ -259,6 +259,13 @@ class RecordFragment : Fragment() {
             requireContext().startService(intent)
         }
 
+        binding.btnPauseResume.setOnClickListener {
+            val intent = Intent(requireContext(), ScreenCaptureService::class.java).apply {
+                action = ScreenCaptureService.ACTION_TOGGLE_PAUSE
+            }
+            requireContext().startService(intent)
+        }
+
         binding.btnStopMonitor.setOnClickListener {
             hostActivity.stopAllMonitoring()
         }
@@ -343,6 +350,12 @@ class RecordFragment : Fragment() {
         binding.btnCommitReplay.visibility = if (showCommitBtn) View.VISIBLE else View.GONE
         if (showCommitBtn) {
             binding.btnCommitReplay.text = "锁定保存（含前 ${state.replayWindowMinutes} 分钟并继续录制）"
+        }
+
+        val showPauseBtn = state.isRecording && (!state.isReplayBuffering || state.isReplayCommitted)
+        binding.btnPauseResume.visibility = if (showPauseBtn) View.VISIBLE else View.GONE
+        if (showPauseBtn) {
+            binding.btnPauseResume.text = if (state.isPaused) "▶ 恢复录制" else "⏸ 暂停录制"
         }
 
         if (state.isRecording && state.activeMode == RecordMode.PLAN_B_SHIZUKU_REALTIME) {

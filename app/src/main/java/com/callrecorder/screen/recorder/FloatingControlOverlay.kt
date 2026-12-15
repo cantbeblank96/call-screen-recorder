@@ -17,12 +17,13 @@ import kotlin.math.abs
 
 /**
  * Compact draggable floating pill displayed during recording.
- * - Normal / Committed Replay: [dot] [00:00] [停止]
- * - Uncommitted Replay Buffer: [dot] [回溯 00:00] [保存] [×]
+ * - Normal / Committed Replay: [dot] [00:00] [暂停/继续] [停止]
+ * - Uncommitted Replay Buffer: [dot] [回溯 00:00] [保存] [放弃]
  */
 class FloatingControlOverlay(
     private val context: Context,
     private val onCommitReplayClicked: () -> Unit,
+    private val onPauseResumeClicked: () -> Unit,
     private val onStopClicked: () -> Unit
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -30,13 +31,14 @@ class FloatingControlOverlay(
     private var timerText: TextView? = null
     private var dotView: View? = null
     private var btnSaveReplay: TextView? = null
+    private var btnPauseResume: TextView? = null
     private var btnStop: TextView? = null
     private var containerBg: GradientDrawable? = null
 
     @SuppressLint("ClickableViewAccessibility")
     fun show(isReplayUncommitted: Boolean) {
         if (rootView != null) {
-            setReplayUiState(isReplayUncommitted)
+            setUiState(isReplayUncommitted, false)
             return
         }
         if (!Settings.canDrawOverlays(context)) return
@@ -76,7 +78,7 @@ class FloatingControlOverlay(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginEnd = dp(10)
+                marginEnd = dp(8)
             }
         }
 
@@ -98,6 +100,24 @@ class FloatingControlOverlay(
             setOnClickListener { onCommitReplayClicked() }
         }
 
+        val pauseBtn = TextView(context).apply {
+            text = "暂停"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#455A64"))
+                cornerRadius = dp(14).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener { onPauseResumeClicked() }
+        }
+
         val stopBtn = TextView(context).apply {
             text = "停止"
             setTextColor(Color.WHITE)
@@ -113,6 +133,7 @@ class FloatingControlOverlay(
         container.addView(dot)
         container.addView(tvTime)
         container.addView(saveBtn)
+        container.addView(pauseBtn)
         container.addView(stopBtn)
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -174,32 +195,43 @@ class FloatingControlOverlay(
             timerText = tvTime
             dotView = dot
             btnSaveReplay = saveBtn
+            btnPauseResume = pauseBtn
             btnStop = stopBtn
-            setReplayUiState(isReplayUncommitted)
+            setUiState(isReplayUncommitted, false)
         } catch (_: Throwable) {
         }
     }
 
-    fun setReplayUiState(isReplayUncommitted: Boolean) {
+    fun setUiState(isReplayUncommitted: Boolean, isPaused: Boolean) {
         val density = context.resources.displayMetrics.density
         val strokePx = (1 * density).toInt()
         if (isReplayUncommitted) {
             btnSaveReplay?.visibility = View.VISIBLE
+            btnPauseResume?.visibility = View.GONE
             btnStop?.text = "放弃"
             containerBg?.setStroke(strokePx, Color.argb(170, 66, 165, 245))
         } else {
             btnSaveReplay?.visibility = View.GONE
+            btnPauseResume?.visibility = View.VISIBLE
+            btnPauseResume?.text = if (isPaused) "继续" else "暂停"
+            (btnPauseResume?.background as? GradientDrawable)?.setColor(
+                if (isPaused) Color.parseColor("#1976D2") else Color.parseColor("#455A64")
+            )
             btnStop?.text = "停止"
-            containerBg?.setStroke(strokePx, Color.argb(170, 255, 82, 82))
+            containerBg?.setStroke(
+                strokePx,
+                if (isPaused) Color.argb(170, 255, 193, 7) else Color.argb(170, 255, 82, 82)
+            )
         }
     }
 
-    fun updateTimer(label: String, audioPeak: Int, isReplayUncommitted: Boolean) {
+    fun updateTimer(label: String, audioPeak: Int, isReplayUncommitted: Boolean, isPaused: Boolean) {
         timerText?.text = label
-        setReplayUiState(isReplayUncommitted)
+        setUiState(isReplayUncommitted, isPaused)
         val dot = dotView ?: return
         val bg = dot.background as? GradientDrawable ?: return
         val color = when {
+            isPaused -> Color.parseColor("#FFC107")
             audioPeak > 2000 -> Color.parseColor("#00E676")
             audioPeak > 200 -> Color.parseColor("#FFD740")
             isReplayUncommitted -> Color.parseColor("#42A5F5")
@@ -214,6 +246,7 @@ class FloatingControlOverlay(
         timerText = null
         dotView = null
         btnSaveReplay = null
+        btnPauseResume = null
         btnStop = null
         containerBg = null
         try {

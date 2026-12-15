@@ -1,7 +1,6 @@
 package com.callrecorder.screen.ui
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -26,6 +25,7 @@ import com.callrecorder.screen.recorder.VideoQuality
 import com.callrecorder.screen.shizuku.ShizukuInstaller
 import com.callrecorder.screen.shizuku.ShizukuManager
 import com.callrecorder.screen.shizuku.ShizukuSetupStage
+import com.callrecorder.screen.sponsor.SponsorActivity
 import com.callrecorder.screen.sponsor.SponsorConfig
 import com.callrecorder.screen.sponsor.SponsorManager
 import com.callrecorder.screen.sponsor.SponsorSplashDialog
@@ -83,6 +83,9 @@ class SettingsFragment : Fragment() {
         val fps = AppSettings.getVideoFps(ctx)
         binding.btnPickFps.text = "帧率：$fps FPS"
 
+        val saveRel = AppSettings.getSaveRelativeDir(ctx)
+        binding.tvSaveLocationSummary.text = "/storage/emulated/0/$saveRel"
+
         val replayMins = AppSettings.getReplayMinutes(ctx)
         binding.sliderReplayMinutes.value = replayMins.toFloat()
         binding.tvReplaySliderLabel.text = "回溯缓存最大时长：$replayMins 分钟"
@@ -121,7 +124,7 @@ class SettingsFragment : Fragment() {
         binding.tvSettingsGuideSubtitle.text = "已识别：$brandLabel · 一步一步直达系统设置"
 
         binding.tvDeviceAbout.text = buildString {
-            append("通话录屏助手 v0.5.0\n")
+            append("通话录屏助手 v0.6.0\n")
             append("设备：${Build.MANUFACTURER} ${Build.MODEL}\n")
             append("系统：Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         }
@@ -139,10 +142,10 @@ class SettingsFragment : Fragment() {
                 val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
                 "有效期至 ${fmt.format(Date(supporter.expiresAtSec * 1000L))}"
             }
-            "✅ 感谢支持！当前身份：${supporter.tierLabel}（$expText · 码 ${supporter.maskedCode}）"
+            "✅ 感谢支持！${supporter.levelTitle} · 已累计 ${SponsorManager.formatYuan(supporter.totalAmountFen)}（$expText）"
         } else {
             val serverHint = if (serverUrl.isEmpty()) "后端未配置（当前完全静默免打扰）" else "后端已连接：$serverUrl"
-            "全部功能免费开源，零第三方广告 SDK。\n本月赞助页展示：$viewed / ${SponsorConfig.DEFAULT_MONTHLY_CAP} 次 · 打赏 ¥1/季、¥3/年、¥10/永久可免展示。\n$serverHint"
+            "全部功能免费开源，零第三方广告 SDK。\n本月开屏展示：$viewed / ${SponsorConfig.DEFAULT_MONTHLY_CAP} 次 · 累计满 ¥10 自动永久免打扰。\n$serverHint"
         }
     }
 
@@ -224,6 +227,8 @@ class SettingsFragment : Fragment() {
                 .show()
         }
 
+        binding.btnPickSaveLocation.setOnClickListener { showSaveLocationPicker() }
+
         binding.sliderReplayMinutes.addOnChangeListener { _, value, _ ->
             val mins = value.toInt()
             AppSettings.setReplayMinutes(requireContext(), mins)
@@ -276,14 +281,8 @@ class SettingsFragment : Fragment() {
                 .show()
         }
 
-        binding.btnEnterSponsorCode.setOnClickListener { showActivateCodeDialog() }
-
-        binding.btnOpenAfdian.setOnClickListener {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SponsorConfig.DEFAULT_AFDIAN_URL)))
-            } catch (_: Throwable) {
-                Toast.makeText(requireContext(), "未找到可用的浏览器", Toast.LENGTH_SHORT).show()
-            }
+        binding.btnOpenSponsorCenter.setOnClickListener {
+            startActivity(Intent(requireContext(), SponsorActivity::class.java))
         }
 
         binding.btnPreviewSponsor.setOnClickListener {
@@ -308,27 +307,47 @@ class SettingsFragment : Fragment() {
         }
     }
 
-    private fun showActivateCodeDialog() {
-        val input = EditText(requireContext()).apply {
-            hint = "CSR-XXXX-XXXX-XXXX"
-        }
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("输入赞助激活码")
-            .setMessage("输入在爱发电赞助后获得的激活码（1 个码可绑定最多 3 台设备，免手机号免登录）：")
-            .setView(input)
-            .setPositiveButton("立即激活") { _, _ ->
-                val code = input.text.toString().trim()
-                if (code.isEmpty()) return@setPositiveButton
-                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                    val res = SponsorManager.activateCode(requireContext().applicationContext, code)
-                    withContext(Dispatchers.Main) {
-                        res.onSuccess { status ->
-                            Toast.makeText(requireContext(), "激活成功：${status.tierLabel}", Toast.LENGTH_LONG).show()
-                            refreshSponsorStatus()
-                        }.onFailure { err ->
-                            Toast.makeText(requireContext(), err.message ?: "激活失败", Toast.LENGTH_LONG).show()
-                        }
+    private fun showSaveLocationPicker() {
+        val ctx = requireContext()
+        val presets = arrayOf(
+            "Movies/CallScreenRecorder（默认推荐）",
+            "DCIM/CallScreenRecorder（相册可见）",
+            "Movies/WeChatScreenRecords（微信录屏专夹）",
+            "自定义目录名称…"
+        )
+        val presetValues = arrayOf(
+            "Movies/CallScreenRecorder",
+            "DCIM/CallScreenRecorder",
+            "Movies/WeChatScreenRecords"
+        )
+        val current = AppSettings.getSaveRelativeDir(ctx)
+        val checkedIdx = presetValues.indexOfFirst { it.equals(current, ignoreCase = true) }
+            .let { if (it >= 0) it else 3 }
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("选择视频保存位置")
+            .setSingleChoiceItems(presets, checkedIdx) { dialog, which ->
+                dialog.dismiss()
+                if (which < presetValues.size) {
+                    val saved = AppSettings.setSaveRelativeDir(ctx, presetValues[which])
+                    refreshAllUi()
+                    Toast.makeText(ctx, "保存位置已更新为 /storage/emulated/0/$saved", Toast.LENGTH_SHORT).show()
+                } else {
+                    val input = EditText(ctx).apply {
+                        hint = "例如 Movies/MyCallVideos 或 DCIM/CallRec"
+                        setText(current)
                     }
+                    MaterialAlertDialogBuilder(ctx)
+                        .setTitle("自定义视频保存目录")
+                        .setMessage("受 Android 10+ 系统媒体库规范限制，保存路径需位于 Movies/ 或 DCIM/ 下（只填文件夹名会自动放入 Movies/）：")
+                        .setView(input)
+                        .setPositiveButton("保存") { _, _ ->
+                            val saved = AppSettings.setSaveRelativeDir(ctx, input.text.toString())
+                            refreshAllUi()
+                            Toast.makeText(ctx, "保存位置已更新为 /storage/emulated/0/$saved", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton("取消", null)
+                        .show()
                 }
             }
             .setNegativeButton("取消", null)

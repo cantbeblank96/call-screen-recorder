@@ -1,0 +1,44 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+
+    <!-- Dark outline for crisp pixel-art look -->
+    <path
+        android:fillColor="#4A2033"
+        android:pathData="M1,5h2v1h1v-1h1v-1h6v1h1v1h1v-1h2v6h-2v-1h-1v1h-1v1h-6v-1h-1v-1h-1v1h-2z" />
+
+    <!-- Left & Right twisted wrapper wings (coral-pink) -->
+    <path
+        android:fillColor="#FF7AA2"
+        android:pathData="M2,6h1v4h-1z M13,6h1v4h-1z" />
+    <path
+        android:fillColor="#FF4D82"
+        android:pathData="M3,7h1v2h-1z M12,7h1v2h-1z" />
+
+    <!-- Main round candy body -->
+    <path
+        android:fillColor="#FF5E93"
+        android:pathData="M5,5h6v6h-6z M4,6h8v4h-8z" />
+
+    <!-- Candy diagonal white/cream sweet stripes -->
+    <path
+        android:fillColor="#FFF0F5"
+        android:pathData="M6,5h1v1h-1z M5,6h1v1h-1z M9,5h1v1h-1z M8,6h1v1h-1z M7,7h1v1h-1z M6,8h1v1h-1z M5,9h1v1h-1z M11,6h1v1h-1z M10,7h1v1h-1z M9,8h1v1h-1z M8,9h1v1h-1z M7,10h1v1h-1z M10,10h1v1h-1z" />
+
+    <!-- Soft lower shadow -->
+    <path
+        android:fillColor="#D9366B"
+        android:pathData="M5,10h2v1h-2z M8,10h2v1h-2z M11,9h1v1h-1z" />
+
+    <!-- Glossy pixel highlight -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M5,5h1v1h-1z M6,6h1v1h-1z" />
+
+    <!-- Cute tiny pixel sparkle above candy -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M12,2h1v1h-1z M11,3h3v1h-3z M12,4h1v1h-1z" />
+</vector>

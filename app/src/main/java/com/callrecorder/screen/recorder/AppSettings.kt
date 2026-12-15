@@ -99,4 +99,36 @@ object AppSettings {
     fun setVideoFps(context: Context, fps: Int) {
         sp(context).edit().putInt("video_fps", fps).apply()
     }
+
+    fun getSaveRelativeDir(context: Context): String {
+        val raw = sp(context).getString("save_relative_dir", "Movies/CallScreenRecorder")
+            ?.trim()?.trim('/')
+        if (raw.isNullOrEmpty()) return "Movies/CallScreenRecorder"
+        return if (raw.startsWith("Movies/") || raw.startsWith("DCIM/") || raw == "Movies" || raw == "DCIM") {
+            raw
+        } else {
+            "Movies/$raw"
+        }
+    }
+
+    fun setSaveRelativeDir(context: Context, rawPath: String) {
+        val cleaned = rawPath.trim().replace('\\', '/').trim('/')
+        val normalized = when {
+            cleaned.isEmpty() -> "Movies/CallScreenRecorder"
+            cleaned.startsWith("Movies/") || cleaned.startsWith("DCIM/") || cleaned == "Movies" || cleaned == "DCIM" -> cleaned
+            else -> "Movies/$cleaned"
+        }
+        val known = getKnownSaveDirs(context).toMutableSet()
+        known.add(normalized)
+        known.add("Movies/CallScreenRecorder")
+        sp(context).edit()
+            .putString("save_relative_dir", normalized)
+            .putStringSet("known_save_dirs", known)
+            .apply()
+    }
+
+    fun getKnownSaveDirs(context: Context): Set<String> {
+        val saved = sp(context).getStringSet("known_save_dirs", null) ?: emptySet()
+        return saved + setOf("Movies/CallScreenRecorder", getSaveRelativeDir(context))
+    }
 }

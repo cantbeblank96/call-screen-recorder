@@ -102,14 +102,15 @@ object PlanACoordinator {
         res.onSuccess { mergedFile ->
             val galleryName = GallerySaver.generateFileName("CallRec_Merged")
             val uri = GallerySaver.saveVideoToGallery(context, mergedFile, galleryName)
+            val saveDir = GallerySaver.getCurrentRelativeDir(context)
             mergedFile.delete()
             RecorderStateHolder.update {
                 it.copy(
                     isMuxing = false,
                     lastOutputUri = uri?.toString(),
-                    lastOutputPath = if (uri != null) "${GallerySaver.RELATIVE_DIR}/$galleryName" else null,
+                    lastOutputPath = if (uri != null) "$saveDir/$galleryName" else null,
                     statusMessage = if (uri != null) {
-                        "方案 A 合成成功！已保存到相册：${GallerySaver.RELATIVE_DIR}/$galleryName（音频：$audioLabel）"
+                        "方案 A 合成成功！已保存到：$saveDir/$galleryName（音频：$audioLabel）"
                     } else {
                         "音视频合成成功，但写入相册失败"
                     }

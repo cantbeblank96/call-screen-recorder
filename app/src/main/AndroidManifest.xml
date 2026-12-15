@@ -50,6 +50,10 @@
             android:name=".guide.DeviceGuideActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".sponsor.SponsorActivity"
+            android:exported="false" />
+
         <service
             android:name=".recorder.ScreenCaptureService"
             android:exported="false"

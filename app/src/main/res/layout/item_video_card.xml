@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/cardVideoRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
@@ -19,6 +20,14 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
+            <!-- Multi-Select CheckBox -->
+            <CheckBox
+                android:id="@+id/cbSelect"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:visibility="gone" />
+
             <!-- Thumbnail + Duration Badge -->
             <FrameLayout
                 android:layout_width="96dp"
@@ -30,6 +39,22 @@
                     android:layout_height="match_parent"
                     android:background="#22252A"
                     android:scaleType="centerCrop" />
+
+                <TextView
+                    android:id="@+id/tvPinnedBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top|start"
+                    android:layout_margin="4dp"
+                    android:background="#CC12926C"
+                    android:paddingStart="5dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="5dp"
+                    android:paddingBottom="1dp"
+                    android:text="置顶"
+                    android:textColor="#FFFFFF"
+                    android:textSize="10sp"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/tvDurationBadge"
@@ -47,7 +72,7 @@
                     android:textSize="10sp" />
             </FrameLayout>
 
-            <!-- Title + Meta -->
+            <!-- Title + Meta + Custom Tags -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -68,22 +93,35 @@
                     android:id="@+id/tvVideoMeta"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="3dp"
                     android:alpha="0.72"
                     android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/tvModeTag"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="3dp"
                     android:alpha="0.85"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvCustomTags"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:textColor="#0D6E52"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Action Row -->
+        <!-- Clean Single-Line Action Row -->
         <LinearLayout
+            android:id="@+id/layoutCardActions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
@@ -94,7 +132,7 @@
                 android:layout_width="0dp"
                 android:layout_height="36dp"
                 android:layout_marginEnd="6dp"
-                android:layout_weight="1"
+                android:layout_weight="1.1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
@@ -129,12 +167,12 @@
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnRename"
+                android:id="@+id/btnTags"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_height="36dp"
                 android:layout_marginEnd="6dp"
-                android:layout_weight="1.25"
+                android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
@@ -145,11 +183,11 @@
                 android:paddingEnd="4dp"
                 android:paddingBottom="0dp"
                 android:singleLine="true"
-                android:text="重命名"
+                android:text="标签"
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnDelete"
+                android:id="@+id/btnMore"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_height="36dp"
@@ -164,7 +202,7 @@
                 android:paddingEnd="4dp"
                 android:paddingBottom="0dp"
                 android:singleLine="true"
-                android:text="删除"
+                android:text="更多"
                 android:textSize="12sp" />
         </LinearLayout>
 

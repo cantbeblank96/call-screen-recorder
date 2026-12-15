@@ -1,0 +1,50 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+
+    <!-- Warm rising pixel steam -->
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M5,1h1v1h-1z M6,2h1v1h-1z M5,3h1v1h-1z M9,1h1v1h-1z M10,2h1v1h-1z M9,3h1v1h-1z" />
+
+    <!-- Mug outer dark outline -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M2,5h10v1h2v1h1v4h-1v1h-2v2h-1v1h-8v-1h-1z" />
+
+    <!-- Mug handle hole cutout / inner rim -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,7h2v4h-2z" />
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M12,8h1v2h-1z" />
+
+    <!-- Emerald-teal ceramic mug body -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M3,7h8v7h-8z" />
+
+    <!-- Mug left highlight & right shadow -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M3,7h2v6h-2z" />
+    <path
+        android:fillColor="#047857"
+        android:pathData="M10,7h1v7h-1z M3,13h8v1h-8z" />
+
+    <!-- Rich coffee liquid rim -->
+    <path
+        android:fillColor="#6B3E26"
+        android:pathData="M3,6h8v1h-8z" />
+    <path
+        android:fillColor="#D9A066"
+        android:pathData="M4,6h4v1h-4z" />
+
+    <!-- Cute pixel heart emblem on mug -->
+    <path
+        android:fillColor="#FFF1F2"
+        android:pathData="M5,9h1v1h-1z M7,9h1v1h-1z M5,10h3v1h-3z M6,11h1v1h-1z" />
+</vector>

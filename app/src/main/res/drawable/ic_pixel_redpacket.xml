@@ -1,0 +1,51 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+
+    <!-- Dark crimson pixel outline -->
+    <path
+        android:fillColor="#7F1D1D"
+        android:pathData="M3,1h10v1h1v12h-1v1h-10v-1h-1v-12h1z" />
+
+    <!-- Vibrant festive red body -->
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M3,2h10v12h-10z" />
+
+    <!-- Top flap slightly darker red -->
+    <path
+        android:fillColor="#DC2626"
+        android:pathData="M3,2h10v4h-10z M4,6h8v1h-8z M6,7h4v1h-4z" />
+
+    <!-- Golden flap trim -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M3,5h1v1h-1z M4,6h2v1h-2z M10,6h2v1h-2z M12,5h1v1h-1z" />
+
+    <!-- Center golden coin seal -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M6,5h4v4h-4z" />
+    <path
+        android:fillColor="#FDE047"
+        android:pathData="M7,5h2v4h-2z M6,6h4v2h-4z" />
+    <!-- Square coin hole in center -->
+    <path
+        android:fillColor="#DC2626"
+        android:pathData="M7,6h2v2h-2z" />
+    <path
+        android:fillColor="#FEF08A"
+        android:pathData="M7,6h1v1h-1z" />
+
+    <!-- Bottom gold trim -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M4,12h8v1h-8z" />
+
+    <!-- Twinkling gold sparkles around envelope -->
+    <path
+        android:fillColor="#FDE047"
+        android:pathData="M1,2h1v1h-1z M14,3h1v1h-1z M14,11h1v1h-1z" />
+</vector>

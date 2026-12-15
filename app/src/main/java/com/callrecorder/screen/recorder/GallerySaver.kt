@@ -18,12 +18,19 @@ data class SavedVideoItem(
     val displayName: String,
     val sizeBytes: Long,
     val dateAddedSec: Long,
-    val durationMs: Long
-)
+    val durationMs: Long,
+    val relativePath: String = "Movies/CallScreenRecorder/",
+    val resolution: String = ""
+) {
+    fun getLocalAbsolutePath(): String {
+        val rel = relativePath.trim('/')
+        return "/storage/emulated/0/$rel/$displayName"
+    }
+}
 
 object GallerySaver {
 
-    const val RELATIVE_DIR = "Movies/CallScreenRecorder"
+    fun getCurrentRelativeDir(context: Context): String = AppSettings.getSaveRelativeDir(context)
 
     fun generateFileName(prefix: String): String {
         val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -32,12 +39,13 @@ object GallerySaver {
 
     fun saveVideoToGallery(context: Context, sourceFile: File, displayName: String): Uri? {
         if (!sourceFile.exists() || sourceFile.length() == 0L) return null
+        val targetDir = getCurrentRelativeDir(context)
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Video.Media.RELATIVE_PATH, RELATIVE_DIR)
+                put(MediaStore.Video.Media.RELATIVE_PATH, targetDir)
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
         }
@@ -63,18 +71,21 @@ object GallerySaver {
         }
     }
 
-    fun listSavedVideos(context: Context, limit: Int = 50): List<SavedVideoItem> {
+    fun listSavedVideos(context: Context, limit: Int = 100): List<SavedVideoItem> {
         val result = mutableListOf<SavedVideoItem>()
+        val knownDirs = AppSettings.getKnownSaveDirs(context).toList()
         val projection = arrayOf(
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DISPLAY_NAME,
             MediaStore.Video.Media.SIZE,
             MediaStore.Video.Media.DATE_ADDED,
             MediaStore.Video.Media.DURATION,
-            MediaStore.Video.Media.RELATIVE_PATH
+            MediaStore.Video.Media.RELATIVE_PATH,
+            MediaStore.Video.Media.WIDTH,
+            MediaStore.Video.Media.HEIGHT
         )
-        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
-        val selectionArgs = arrayOf("%CallScreenRecorder%")
+        val selection = knownDirs.joinToString(" OR ") { "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?" }
+        val selectionArgs = knownDirs.map { "%${it.trim('/')}%" }.toTypedArray()
         val sortOrder = "${MediaStore.Video.Media.DATE_ADDED} DESC"
 
         try {
@@ -90,9 +101,16 @@ object GallerySaver {
                 val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
                 val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
                 val durCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+                val relCol = cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
+                val wCol = cursor.getColumnIndex(MediaStore.Video.Media.WIDTH)
+                val hCol = cursor.getColumnIndex(MediaStore.Video.Media.HEIGHT)
                 while (cursor.moveToNext() && result.size < limit) {
                     val id = cursor.getLong(idCol)
                     val uri = Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id.toString())
+                    val rel = if (relCol >= 0) cursor.getString(relCol) ?: "Movies/CallScreenRecorder/" else "Movies/CallScreenRecorder/"
+                    val w = if (wCol >= 0) cursor.getInt(wCol) else 0
+                    val h = if (hCol >= 0) cursor.getInt(hCol) else 0
+                    val resStr = if (w > 0 && h > 0) "${w}x${h}" else ""
                     result.add(
                         SavedVideoItem(
                             id = id,
@@ -100,7 +118,9 @@ object GallerySaver {
                             displayName = cursor.getString(nameCol) ?: "video.mp4",
                             sizeBytes = cursor.getLong(sizeCol),
                             dateAddedSec = cursor.getLong(dateCol),
-                            durationMs = cursor.getLong(durCol)
+                            durationMs = cursor.getLong(durCol),
+                            relativePath = rel,
+                            resolution = resStr
                         )
                     )
                 }

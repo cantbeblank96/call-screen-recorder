@@ -45,6 +45,9 @@ class ScreenCaptureService : Service() {
     companion object {
         const val ACTION_START_MANUAL = "com.callrecorder.screen.ACTION_START_MANUAL"
         const val ACTION_START_MONITOR = "com.callrecorder.screen.ACTION_START_MONITOR"
+        const val ACTION_PAUSE_RECORDING = "com.callrecorder.screen.ACTION_PAUSE_RECORDING"
+        const val ACTION_RESUME_RECORDING = "com.callrecorder.screen.ACTION_RESUME_RECORDING"
+        const val ACTION_TOGGLE_PAUSE = "com.callrecorder.screen.ACTION_TOGGLE_PAUSE"
         const val ACTION_STOP_RECORDING = "com.callrecorder.screen.ACTION_STOP_RECORDING"
         const val ACTION_STOP_ALL = "com.callrecorder.screen.ACTION_STOP_ALL"
         const val ACTION_COMMIT_REPLAY = "com.callrecorder.screen.ACTION_COMMIT_REPLAY"
@@ -81,6 +84,8 @@ class ScreenCaptureService : Service() {
     private var currentOutputFile: File? = null
     private var currentReplayDir: File? = null
     private var startWallTimeMs: Long = 0L
+    private var pausedAccumulatedMs: Long = 0L
+    private var pauseStartedWallMs: Long = 0L
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -104,6 +109,9 @@ class ScreenCaptureService : Service() {
         when (intent?.action) {
             ACTION_START_MANUAL -> handleStartManual(intent)
             ACTION_START_MONITOR -> handleStartMonitor(intent)
+            ACTION_PAUSE_RECORDING -> handlePauseResume(pause = true)
+            ACTION_RESUME_RECORDING -> handlePauseResume(pause = false)
+            ACTION_TOGGLE_PAUSE -> handlePauseResume(pause = recorder?.isPaused() != true)
             ACTION_COMMIT_REPLAY -> handleCommitReplay()
             ACTION_SAVE_PENDING_REPLAY -> handleSavePendingReplay()
             ACTION_DISCARD_PENDING_REPLAY -> handleDiscardPendingReplay()
@@ -341,6 +349,8 @@ class ScreenCaptureService : Service() {
         currentOutputFile = targetFile
         currentReplayDir = replayDir
         startWallTimeMs = System.currentTimeMillis()
+        pausedAccumulatedMs = 0L
+        pauseStartedWallMs = 0L
 
         return try {
             val avRecorder = ScreenAudioVideoRecorder(
@@ -370,6 +380,7 @@ class ScreenCaptureService : Service() {
             RecorderStateHolder.update {
                 it.copy(
                     isRecording = true,
+                    isPaused = false,
                     activeMode = currentMode,
                     activeTriggerMode = activeTriggerMode,
                     isReplayBuffering = isReplay,
@@ -403,6 +414,32 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun handlePauseResume(pause: Boolean) {
+        val rec = recorder ?: return
+        if (!isSessionRecording) return
+        if (pause && !rec.isPaused()) {
+            pauseStartedWallMs = System.currentTimeMillis()
+            rec.pause()
+            RecorderStateHolder.update { it.copy(isPaused = true, statusMessage = "⏸ 录屏已暂停（点击“继续”无缝恢复）") }
+            updateNotification("⏸ 录屏已暂停")
+            mainHandler.post {
+                val state = RecorderStateHolder.state.value
+                floatingOverlay?.setUiState(state.isReplayBuffering && !state.isReplayCommitted, isPaused = true)
+            }
+        } else if (!pause && rec.isPaused()) {
+            if (pauseStartedWallMs > 0L) {
+                pausedAccumulatedMs += (System.currentTimeMillis() - pauseStartedWallMs).coerceAtLeast(0L)
+                pauseStartedWallMs = 0L
+            }
+            rec.resume()
+            RecorderStateHolder.update { it.copy(isPaused = false, statusMessage = "▶ 已恢复录制") }
+            mainHandler.post {
+                val state = RecorderStateHolder.state.value
+                floatingOverlay?.setUiState(state.isReplayBuffering && !state.isReplayCommitted, isPaused = false)
+            }
+        }
+    }
+
     private fun handleCommitReplay() {
         val rec = recorder ?: return
         if (!isSessionRecording) return
@@ -415,7 +452,7 @@ class ScreenCaptureService : Service() {
             )
         }
         mainHandler.post {
-            floatingOverlay?.setReplayUiState(isReplayUncommitted = false)
+            floatingOverlay?.setUiState(isReplayUncommitted = false, isPaused = rec.isPaused())
         }
         showToast("已锁定保存（含前 $mins 分钟），通话结束将自动合并")
     }
@@ -464,14 +501,20 @@ class ScreenCaptureService : Service() {
         timerJob = scope.launch {
             while (isActive && isSessionRecording) {
                 delay(500)
-                val sec = (System.currentTimeMillis() - startWallTimeMs) / 1000L
+                val isPausedNow = recorder?.isPaused() == true
+                val activeMs = if (isPausedNow && pauseStartedWallMs > 0L) {
+                    (pauseStartedWallMs - startWallTimeMs - pausedAccumulatedMs).coerceAtLeast(0L)
+                } else {
+                    (System.currentTimeMillis() - startWallTimeMs - pausedAccumulatedMs).coerceAtLeast(0L)
+                }
+                val sec = activeMs / 1000L
                 val isReplay = RecorderStateHolder.state.value.isReplayBuffering
                 val isCommitted = recorder?.isReplayCommitted() == true
                 val uncommittedReplay = isReplay && !isCommitted
 
                 var peak = 0
                 var writtenBytes = 0L
-                if (currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME) {
+                if (currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME && !isPausedNow) {
                     try {
                         val svc = ShizukuManager.getOrBindService(applicationContext)
                         if (svc != null) {
@@ -485,6 +528,7 @@ class ScreenCaptureService : Service() {
                 val timeStr = String.format("%02d:%02d", sec / 60, sec % 60)
                 val kb = writtenBytes / 1024L
                 val liveMsg = when {
+                    isPausedNow -> "⏸ 录屏已暂停 $timeStr（点击继续即可无缝接着录）"
                     uncommittedReplay -> "回溯缓存中 $timeStr · 已录音频 ${kb}KB（点“保存”可保留前 ${AppSettings.getReplayMinutes(applicationContext)} 分钟）"
                     isReplay && isCommitted -> "✅ 已锁定保存 $timeStr · 含历史回溯 · 音频 ${kb}KB"
                     currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME -> "方案 B 录制中 $timeStr · 已录音频 ${kb}KB · 峰值 $peak"
@@ -494,6 +538,7 @@ class ScreenCaptureService : Service() {
                 RecorderStateHolder.update {
                     it.copy(
                         elapsedSec = sec,
+                        isPaused = isPausedNow,
                         audioPeak = peak,
                         audioBytesWritten = writtenBytes,
                         isReplayCommitted = isCommitted,
@@ -501,9 +546,13 @@ class ScreenCaptureService : Service() {
                     )
                 }
                 updateNotification(liveMsg)
-                val pillLabel = if (uncommittedReplay) "回溯 $timeStr" else timeStr
+                val pillLabel = when {
+                    isPausedNow -> "暂停 $timeStr"
+                    uncommittedReplay -> "回溯 $timeStr"
+                    else -> timeStr
+                }
                 mainHandler.post {
-                    floatingOverlay?.updateTimer(pillLabel, peak, uncommittedReplay)
+                    floatingOverlay?.updateTimer(pillLabel, peak, uncommittedReplay, isPausedNow)
                 }
             }
         }
@@ -608,6 +657,7 @@ class ScreenCaptureService : Service() {
             val prefix = if (activeTriggerMode == TriggerMode.AUTO_FULL) "CallRec_Auto" else "CallRec_Shizuku"
             val galleryName = GallerySaver.generateFileName(prefix)
             val uri = GallerySaver.saveVideoToGallery(applicationContext, file, galleryName)
+            val saveDir = GallerySaver.getCurrentRelativeDir(applicationContext)
             file.delete()
             val audioSummary = if (stats.hasAudioTrack) {
                 "✅ 含音画双轨（视频 ${stats.videoFramesWritten} 帧 / 音频 ${stats.audioFramesWritten} 帧）"
@@ -617,11 +667,12 @@ class ScreenCaptureService : Service() {
             RecorderStateHolder.update {
                 it.copy(
                     isRecording = false,
+                    isPaused = false,
                     audioPeak = 0,
                     lastOutputUri = uri?.toString(),
-                    lastOutputPath = if (uri != null) "${GallerySaver.RELATIVE_DIR}/$galleryName" else null,
+                    lastOutputPath = if (uri != null) "$saveDir/$galleryName" else null,
                     statusMessage = if (uri != null) {
-                        "录制完成！$audioSummary\n已保存到录像库：$galleryName"
+                        "录制完成！$audioSummary\n已保存到：$saveDir/$galleryName"
                     } else {
                         "录制完成，但保存到相册失败"
                     }
@@ -698,18 +749,20 @@ class ScreenCaptureService : Service() {
         concatRes.onSuccess { mergedFile ->
             val galleryName = GallerySaver.generateFileName("CallRec_Replay")
             val uri = GallerySaver.saveVideoToGallery(applicationContext, mergedFile, galleryName)
+            val saveDir = GallerySaver.getCurrentRelativeDir(applicationContext)
             mergedFile.delete()
             RecorderStateHolder.update {
                 it.copy(
                     isRecording = false,
+                    isPaused = false,
                     isReplayBuffering = false,
                     isReplayCommitted = false,
                     isMuxing = false,
                     audioPeak = 0,
                     lastOutputUri = uri?.toString(),
-                    lastOutputPath = if (uri != null) "${GallerySaver.RELATIVE_DIR}/$galleryName" else null,
+                    lastOutputPath = if (uri != null) "$saveDir/$galleryName" else null,
                     statusMessage = if (uri != null) {
-                        "✅ 回溯视频已拼接保存至录像库：$galleryName"
+                        "✅ 回溯视频已拼接保存至：$saveDir/$galleryName"
                     } else {
                         "回溯拼接完成，但写入相册失败"
                     }
@@ -838,16 +891,19 @@ class ScreenCaptureService : Service() {
             val overlay = FloatingControlOverlay(
                 context = applicationContext,
                 onCommitReplayClicked = {
-                    val intent = Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                    startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
                         action = ACTION_COMMIT_REPLAY
-                    }
-                    startService(intent)
+                    })
+                },
+                onPauseResumeClicked = {
+                    startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                        action = ACTION_TOGGLE_PAUSE
+                    })
                 },
                 onStopClicked = {
-                    val intent = Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                    startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
                         action = ACTION_STOP_RECORDING
-                    }
-                    startService(intent)
+                    })
                 }
             )
             overlay.show(isReplayUncommitted)
@@ -913,6 +969,19 @@ class ScreenCaptureService : Service() {
             builder.addAction(android.R.drawable.ic_menu_save, "保存回溯", saveIntent)
         }
         if (state.isRecording) {
+            if (!state.isReplayBuffering || state.isReplayCommitted) {
+                val togglePauseIntent = PendingIntent.getService(
+                    this,
+                    4,
+                    Intent(this, ScreenCaptureService::class.java).apply { action = ACTION_TOGGLE_PAUSE },
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                builder.addAction(
+                    if (state.isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
+                    if (state.isPaused) "继续录屏" else "暂停录屏",
+                    togglePauseIntent
+                )
+            }
             val stopRecIntent = PendingIntent.getService(
                 this,
                 1,
