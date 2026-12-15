@@ -100,10 +100,22 @@ In **Plan B**, Shizuku runs a persistent local service under ADB Shell (`com.and
 
 ---
 
-## Privacy & Legal Notice
+## Privacy, Security Boundaries & Legal Notice
 
+### 1. Local Offline Privacy
 * All recording, rolling buffer caching, and A/V muxing happen **100% locally offline** on your device. No telemetry, no cloud uploads, no personal data collection.
 * Always comply with local laws and regulations. **Obtain explicit consent from all call participants before recording any conversation.** Users bear sole responsibility for how they use this software.
+
+### 2. Shizuku & Wireless Activation Security Notes (Full Transparency)
+* **Shizuku (`com.android.shell`, UID 2000)**:
+  * UID 2000 is **not full Root** (cannot read other apps' private `/data/data/` databases or modify `/system`), though it holds elevated shell privileges.
+  * Shizuku enforces strict per-app authorization — **only grant Shizuku permission to open-source, trusted apps**, and revoke permissions anytime inside the Shizuku app.
+* **Prefer Native Android 11+ Wireless Debugging**:
+  * On devices with native **Wireless Debugging** (Xiaomi, OPPO/OnePlus, vivo, Samsung, Pixel, newer Honor MagicOS 7+/8+), always prefer it — it uses TLS, an ephemeral random port, and a 6-digit pairing code (no fixed port `5555`, no charge-only ADB needed).
+* **Legacy Huawei EMUI / Honor MagicUI 6.x (`adb tcpip 5555` + Charge-Only ADB)**:
+  * Because these ROMs hide native Wireless Debugging, cable-free persistence uses `adb tcpip 5555`, which keeps TCP port `5555` listening until reboot (empirically on MagicUI 6.1, running `adb usb` to close `5555` also terminates Shizuku).
+  * Stock Android's `ro.adb.secure=1` RSA key verification still prevents unauthorized devices on the LAN or public USB kiosks from silently accessing your phone without an explicit tap on an unlocked screen.
+  * **Best Practices**: Only check *"Always allow"* on your own trusted PCs; tap **Revoke USB debugging authorizations** after using any shared PC; never approve unexpected ADB prompts on public Wi-Fi or public USB chargers; reboot or disable USB Debugging when you want port `5555` closed.
 
 ---
 
