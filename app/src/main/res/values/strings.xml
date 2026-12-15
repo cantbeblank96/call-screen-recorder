@@ -1,3 +1,131 @@
 <resources>
     <string name="app_name">通话录屏助手</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_record">录制</string>
+    <string name="nav_library">录像库</string>
+    <string name="nav_me">我的</string>
+    <string name="nav_settings">设置</string>
+
+    <!-- Common -->
+    <string name="common_cancel">取消</string>
+    <string name="common_save">保存</string>
+    <string name="common_done">完成</string>
+    <string name="common_back">返回</string>
+    <string name="common_ok">我知道了</string>
+    <string name="common_close">关闭</string>
+    <string name="common_expand">展开 ▾</string>
+    <string name="common_collapse">收起 ▴</string>
+
+    <!-- Record Tab -->
+    <string name="record_engine_b">方案 B · Shizuku 实时双录</string>
+    <string name="record_engine_a">方案 A · 系统通话录音合成</string>
+    <string name="record_checking">检测中…</string>
+    <string name="record_ready">就绪</string>
+    <string name="record_start">开始录屏</string>
+    <string name="record_stop">停止录屏</string>
+    <string name="record_pause">⏸ 暂停录制</string>
+    <string name="record_resume">▶ 恢复录制</string>
+    <string name="record_stop_monitor">退出自动监听</string>
+    <string name="record_open_guide">本机配置向导</string>
+    <string name="record_switch_plan_b">一键切回方案 B（推荐）</string>
+    <string name="record_trigger_section">录制触发方式</string>
+    <string name="record_trigger_manual">手动</string>
+    <string name="record_trigger_auto">自动全量</string>
+    <string name="record_trigger_replay">回溯录制</string>
+    <string name="record_scope_label">监听范围：</string>
+    <string name="record_scope_wechat">仅微信通话</string>
+    <string name="record_scope_any">任意语音通话</string>
+    <string name="record_min_3">3分钟</string>
+    <string name="record_min_5">5分钟</string>
+    <string name="record_min_10">10分钟</string>
+    <string name="record_min_15">15分钟</string>
+    <string name="record_min_20">20分钟</string>
+    <string name="record_switch_floating">录制时显示悬浮控制球（在微信内一键暂停/保存/停止）</string>
+    <string name="record_switch_include_floating">将悬浮球录进视频画面</string>
+    <string name="record_floating_hint_excluded">✨ 防入画已开启：录屏时你在手机上仍能看到并操作悬浮球，但成片视频中完全隐藏（需 Shizuku 运行，无黑块）。</string>
+    <string name="record_floating_hint_included">当前：悬浮球会随屏幕内容一起录进最终视频中。</string>
+    <string name="record_raw_auto_mux">自动匹配合成</string>
+    <string name="record_raw_pick_sys">选系统录音合成</string>
+    <string name="record_raw_pick_manual">手动选音频文件</string>
+    <string name="record_raw_save_only">仅存无声视频</string>
+
+    <!-- Library Tab -->
+    <string name="library_title">录像库</string>
+    <string name="library_loading">正在加载录像…</string>
+    <string name="library_multi_select">多选</string>
+    <string name="library_refresh">刷新</string>
+    <string name="library_select_all">全选</string>
+    <string name="library_batch_tag">批量打标签</string>
+    <string name="library_batch_share">批量分享</string>
+    <string name="library_batch_delete">批量删除</string>
+    <string name="library_filter_all">全部</string>
+    <string name="library_filter_replay">回溯录制</string>
+    <string name="library_filter_auto">自动录制</string>
+    <string name="library_filter_manual">手动 Shizuku</string>
+    <string name="library_filter_merged">方案 A 合成</string>
+    <string name="library_gesture_hint">点视频展开操作 · 右滑置顶 · 左滑快捷 · 长按完整菜单</string>
+    <string name="library_raw_entry">查看未合成的方案 A 原片</string>
+    <string name="library_empty">暂无录屏视频\n录制完成后会自动同步到此处与系统相册</string>
+    <string name="library_btn_play">播放</string>
+    <string name="library_btn_share">分享</string>
+    <string name="library_btn_tags">标签</string>
+    <string name="library_btn_more">更多</string>
+    <string name="library_pinned_badge">置顶</string>
+
+    <!-- Me Tab -->
+    <string name="me_title">我的</string>
+    <string name="me_account_subtitle">匿名本地身份（免手机号 · 免登录）</string>
+    <string name="me_edit_nickname">编辑昵称</string>
+    <string name="me_copy_device_id">复制设备码</string>
+    <string name="me_sponsor_card_title">支持开源与免打扰赞助</string>
+    <string name="me_sponsor_center_btn">🍬 进入赞助专页 · 勋章墙与排行榜</string>
+    <string name="me_history_btn">赞助记录</string>
+    <string name="me_preview_splash_btn">预览开屏页</string>
+    <string name="me_server_url_btn">后端服务器地址</string>
+    <string name="me_about_card_title">设备与开源声明</string>
+    <string name="me_free_promise">本软件所有核心功能 100% 免费且开源，无付费墙、无第三方广告 SDK，仅提供自愿赞助。</string>
+    <string name="me_open_device_guide">本机专属配置向导</string>
+
+    <!-- Settings Tab -->
+    <string name="settings_title">设置</string>
+    <string name="settings_sec_recording">常用录制设置</string>
+    <string name="settings_sec_engine">底层录音方案</string>
+    <string name="settings_mode_b">方案 B · Shizuku</string>
+    <string name="settings_mode_a">方案 A · 录音合成</string>
+    <string name="settings_save_location">视频保存位置</string>
+    <string name="settings_change_location">修改位置</string>
+    <string name="settings_sec_advanced">高级引擎设置（按需展开）</string>
+    <string name="settings_adv_plan_b_title">方案 B（Shizuku）高级设置</string>
+    <string name="settings_adv_plan_a_title">方案 A（系统录音合成）高级设置</string>
+    <string name="settings_manage_shizuku">管理 Shizuku</string>
+    <string name="settings_switch_audio_source">切换音频源</string>
+    <string name="settings_grant_all_files">授权访问录音目录</string>
+    <string name="settings_custom_audio_dir">自定义录音目录</string>
+    <string name="settings_sec_general">通用与帮助</string>
+    <string name="settings_language_title">应用语言</string>
+    <string name="settings_language_pick">切换语言</string>
+    <string name="settings_guide_title">本机专属配置说明书</string>
+    <string name="settings_guide_open">打开向导</string>
+
+    <!-- Sponsor Center -->
+    <string name="sponsor_title">赞助支持作者</string>
+    <string name="sponsor_preview_fx">预览特效</string>
+    <string name="sponsor_nickname">上榜昵称</string>
+    <string name="sponsor_history">赞助记录</string>
+    <string name="sponsor_choose_tier">选择一份心意（全部金额累计计算）</string>
+    <string name="sponsor_candy_title">请作者吃颗糖</string>
+    <string name="sponsor_candy_desc">免 3 个月开屏\n气球糖果派对</string>
+    <string name="sponsor_bread_title">请作者吃个面包</string>
+    <string name="sponsor_bread_desc">免 1 年开屏\n3个面包+1颗糖=永久</string>
+    <string name="sponsor_coffee_title">请作者喝杯咖啡</string>
+    <string name="sponsor_coffee_desc">一步到位永久免打扰\n金色旭日金币特效</string>
+    <string name="sponsor_redpacket_title">给作者发个红包</string>
+    <string name="sponsor_redpacket_price">任意金额</string>
+    <string name="sponsor_redpacket_desc">¥20/40/80/160+ 倍增\n极光/流星/皇冠/星门</string>
+    <string name="sponsor_activate_btn">已有激活码？立即输入解锁 / 累计金额</string>
+    <string name="sponsor_badge_wall_title">🏅 我的赞助勋章墙</string>
+    <string name="sponsor_badge_wall_hint">累计达到对应金额自动点亮勋章，点击已解锁勋章可随时重温专属庆祝特效！</string>
+    <string name="sponsor_leaderboard_title">🏆 赞助鸣谢排行榜</string>
+    <string name="sponsor_splash_open_center">赞助档位与榜单</string>
 </resources>

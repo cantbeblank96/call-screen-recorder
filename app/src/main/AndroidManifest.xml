@@ -59,6 +59,16 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
+        <!-- AndroidX AppCompat automatic locale storage for Android 10-12 -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
+
         <!-- FileProvider for offline Shizuku APK installer -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -73,7 +73,7 @@ class RecordFragment : Fragment() {
         val ctx = requireContext()
         val mode = AppSettings.getRecordMode(ctx)
         if (mode == RecordMode.PLAN_A_SYSTEM_MUX) {
-            binding.tvEngineBadge.text = "方案 A · 系统通话录音合成"
+            binding.tvEngineBadge.text = getString(R.string.record_engine_a)
             binding.cardShizukuBanner.visibility = View.GONE
             val compat = PlanACompatibilityChecker.check(ctx)
             if (compat.level == PlanACompatLevel.SUPPORTED_WECHAT) {
@@ -89,7 +89,7 @@ class RecordFragment : Fragment() {
         }
 
         binding.cardPlanAWarningBanner.visibility = View.GONE
-        binding.tvEngineBadge.text = "方案 B · Shizuku 实时双录"
+        binding.tvEngineBadge.text = getString(R.string.record_engine_b)
         when (ShizukuInstaller.getStage(ctx)) {
             ShizukuSetupStage.NOT_INSTALLED -> {
                 binding.chipHealthStatus.text = "待安装 Shizuku"
@@ -164,9 +164,9 @@ class RecordFragment : Fragment() {
         binding.switchIncludeFloatingInVideo.visibility = if (showFloating) View.VISIBLE else View.GONE
         binding.tvFloatingCaptureHint.visibility = if (showFloating) View.VISIBLE else View.GONE
         binding.tvFloatingCaptureHint.text = if (includeInVideo) {
-            "当前：悬浮球会随屏幕内容一起录进最终视频中。"
+            getString(R.string.record_floating_hint_included)
         } else {
-            "✨ 防入画已开启：录屏时你在手机上仍能看到并操作悬浮球，但成片视频中完全隐藏（需 Shizuku 运行，无黑块）。"
+            getString(R.string.record_floating_hint_excluded)
         }
     }
 
@@ -349,17 +349,17 @@ class RecordFragment : Fragment() {
                 binding.btnPrimaryAction.text = if (state.isReplayBuffering && !state.isReplayCommitted) {
                     "停止并放弃本次回溯"
                 } else {
-                    "停止录屏"
+                    getString(R.string.record_stop)
                 }
                 binding.btnStopMonitor.visibility = if (state.isMonitoring) View.VISIBLE else View.GONE
             }
             state.isMonitoring -> {
-                binding.btnPrimaryAction.text = "关闭通话自动监听"
+                binding.btnPrimaryAction.text = getString(R.string.record_stop_monitor)
                 binding.btnStopMonitor.visibility = View.GONE
             }
             else -> {
                 binding.btnPrimaryAction.text = when (selectedTrigger) {
-                    TriggerMode.MANUAL -> "开始录屏"
+                    TriggerMode.MANUAL -> getString(R.string.record_start)
                     TriggerMode.AUTO_FULL -> "开启通话自动录屏监听"
                     TriggerMode.REPLAY_BUFFER -> "开启回溯录制监听（${AppSettings.getReplayMinutes(ctx)}分钟）"
                 }
@@ -376,7 +376,7 @@ class RecordFragment : Fragment() {
         val showPauseBtn = state.isRecording && (!state.isReplayBuffering || state.isReplayCommitted)
         binding.btnPauseResume.visibility = if (showPauseBtn) View.VISIBLE else View.GONE
         if (showPauseBtn) {
-            binding.btnPauseResume.text = if (state.isPaused) "▶ 恢复录制" else "⏸ 暂停录制"
+            binding.btnPauseResume.text = getString(if (state.isPaused) R.string.record_resume else R.string.record_pause)
         }
 
         if (state.isRecording && state.activeMode == RecordMode.PLAN_B_SHIZUKU_REALTIME) {

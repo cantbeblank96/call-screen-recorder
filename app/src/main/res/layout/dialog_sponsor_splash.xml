@@ -160,7 +160,7 @@
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:singleLine="true"
-                android:text="赞助档位与榜单"
+                android:text="@string/sponsor_splash_open_center"
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton

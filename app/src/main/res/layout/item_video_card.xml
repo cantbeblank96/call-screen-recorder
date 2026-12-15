@@ -51,7 +51,7 @@
                     android:paddingTop="1dp"
                     android:paddingEnd="5dp"
                     android:paddingBottom="1dp"
-                    android:text="置顶"
+                    android:text="@string/library_pinned_badge"
                     android:textColor="#FFFFFF"
                     android:textSize="10sp"
                     android:visibility="gone" />
@@ -117,15 +117,26 @@
                     android:textStyle="bold"
                     android:visibility="gone" />
             </LinearLayout>
+
+            <!-- Subtle expand/collapse chevron -->
+            <TextView
+                android:id="@+id/tvExpandChevron"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:alpha="0.45"
+                android:text="▾"
+                android:textSize="14sp" />
         </LinearLayout>
 
-        <!-- Clean Single-Line Action Row -->
+        <!-- Clean Single-Line Action Row (collapsed by default; expands on card tap) -->
         <LinearLayout
             android:id="@+id/layoutCardActions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:visibility="gone">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPlay"
@@ -143,7 +154,7 @@
                 android:paddingEnd="4dp"
                 android:paddingBottom="0dp"
                 android:singleLine="true"
-                android:text="播放"
+                android:text="@string/library_btn_play"
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -163,7 +174,7 @@
                 android:paddingEnd="4dp"
                 android:paddingBottom="0dp"
                 android:singleLine="true"
-                android:text="分享"
+                android:text="@string/library_btn_share"
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -183,7 +194,7 @@
                 android:paddingEnd="4dp"
                 android:paddingBottom="0dp"
                 android:singleLine="true"
-                android:text="标签"
+                android:text="@string/library_btn_tags"
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -202,7 +213,7 @@
                 android:paddingEnd="4dp"
                 android:paddingBottom="0dp"
                 android:singleLine="true"
-                android:text="更多"
+                android:text="@string/library_btn_more"
                 android:textSize="12sp" />
         </LinearLayout>
 

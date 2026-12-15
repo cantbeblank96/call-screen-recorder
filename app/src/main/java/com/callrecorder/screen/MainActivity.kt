@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.callrecorder.screen.databinding.ActivityMainBinding
+import com.callrecorder.screen.i18n.LanguageManager
 import com.callrecorder.screen.mux.CallRecordingScanner
 import com.callrecorder.screen.mux.PlanACoordinator
 import com.callrecorder.screen.recorder.AppSettings
@@ -34,6 +35,7 @@ import com.callrecorder.screen.shizuku.ShizukuSetupStage
 import com.callrecorder.screen.sponsor.SponsorManager
 import com.callrecorder.screen.sponsor.SponsorSplashDialog
 import com.callrecorder.screen.ui.LibraryFragment
+import com.callrecorder.screen.ui.MeFragment
 import com.callrecorder.screen.ui.RecordFragment
 import com.callrecorder.screen.ui.SettingsFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -47,10 +49,11 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
 
-    private val recordFragment = RecordFragment()
-    private val libraryFragment = LibraryFragment()
-    private val settingsFragment = SettingsFragment()
-    private var activeFragment: Fragment = recordFragment
+    private lateinit var recordFragment: RecordFragment
+    private lateinit var libraryFragment: LibraryFragment
+    private lateinit var meFragment: MeFragment
+    private lateinit var settingsFragment: SettingsFragment
+    private lateinit var activeFragment: Fragment
 
     private var pendingProjectionAction: String = ScreenCaptureService.ACTION_START_MANUAL
     private var pendingTriggerMode: TriggerMode = TriggerMode.MANUAL
@@ -112,6 +115,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        LanguageManager.applySavedLanguage(this)
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -156,12 +160,41 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupNavigation(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) {
+            recordFragment = RecordFragment()
+            libraryFragment = LibraryFragment()
+            meFragment = MeFragment()
+            settingsFragment = SettingsFragment()
+
             supportFragmentManager.beginTransaction()
                 .add(R.id.fragmentContainer, settingsFragment, "settings").hide(settingsFragment)
+                .add(R.id.fragmentContainer, meFragment, "me").hide(meFragment)
                 .add(R.id.fragmentContainer, libraryFragment, "library").hide(libraryFragment)
                 .add(R.id.fragmentContainer, recordFragment, "record")
                 .commit()
             activeFragment = recordFragment
+        } else {
+            recordFragment = (supportFragmentManager.findFragmentByTag("record") as? RecordFragment) ?: RecordFragment()
+            libraryFragment = (supportFragmentManager.findFragmentByTag("library") as? LibraryFragment) ?: LibraryFragment()
+            meFragment = (supportFragmentManager.findFragmentByTag("me") as? MeFragment) ?: MeFragment()
+            settingsFragment = (supportFragmentManager.findFragmentByTag("settings") as? SettingsFragment) ?: SettingsFragment()
+
+            val tx = supportFragmentManager.beginTransaction()
+            if (!recordFragment.isAdded) tx.add(R.id.fragmentContainer, recordFragment, "record")
+            if (!libraryFragment.isAdded) tx.add(R.id.fragmentContainer, libraryFragment, "library")
+            if (!meFragment.isAdded) tx.add(R.id.fragmentContainer, meFragment, "me")
+            if (!settingsFragment.isAdded) tx.add(R.id.fragmentContainer, settingsFragment, "settings")
+
+            val selectedId = binding.bottomNav.selectedItemId
+            activeFragment = when (selectedId) {
+                R.id.nav_library -> libraryFragment
+                R.id.nav_me -> meFragment
+                R.id.nav_settings -> settingsFragment
+                else -> recordFragment
+            }
+            listOf(recordFragment, libraryFragment, meFragment, settingsFragment).forEach { f ->
+                if (f == activeFragment) tx.show(f) else tx.hide(f)
+            }
+            tx.commit()
         }
 
         binding.bottomNav.setOnItemSelectedListener { item ->
@@ -169,6 +202,10 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_library -> {
                     if (libraryFragment.isAdded) libraryFragment.loadVideos()
                     libraryFragment
+                }
+                R.id.nav_me -> {
+                    if (meFragment.isAdded) meFragment.refreshUi()
+                    meFragment
                 }
                 R.id.nav_settings -> {
                     if (settingsFragment.isAdded) settingsFragment.refreshAllUi()

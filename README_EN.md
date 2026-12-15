@@ -36,8 +36,8 @@
   * If the call ends before you tap Save (e.g. the other party hangs up first), a **post-call confirmation dialog** pops up so you can still choose **Save to Library** or **Discard** without accidentally losing important conversations.
 
 ### 3. Rich Video Library, Custom Save Folder & Transparent Sponsorship
-* Clean 3-tab Material 3 navigation (**Record / Library / Settings**) with customizable save folder under `Movies/` or `DCIM/`.
-* Enhanced **Video Library**: first-frame thumbnails, **right-swipe to pin**, **left-swipe quick actions**, **long-press bottom sheet**, **multi-select batch operations (tag / share / delete)**, **custom tags & tag filtering**, and **full local file path & metadata viewer**.
+* Clean 4-tab Material 3 navigation (**Record / Library / Me / Settings**) with **Simplified Chinese / Traditional Chinese / English** switching, customizable save folder under `Movies/` or `DCIM/`, and decluttered collapsible Advanced Engine settings.
+* Enhanced **Video Library**: first-frame thumbnails, **action buttons collapsed by default (tap a video card to expand)**, **right-swipe to pin**, **left-swipe quick actions**, **long-press bottom sheet**, **multi-select batch operations (tag / share / delete)**, **custom tags & tag filtering**, and **full local file path & metadata viewer**.
 * Built-in **Per-Device Setup Wizard**: automatically detects your phone brand and Android version (Honor MagicUI/MagicOS, Huawei, Xiaomi, OPPO/OnePlus, vivo/iQOO, Samsung/Pixel) and displays tailored step-by-step instructions with one-tap shortcuts to system settings.
 * **Transparent Voluntary Sponsorship** (see [notes/sponsorship-plan.md](notes/sponsorship-plan.md)): zero third-party ad SDKs, pixel-art 4-tier Sponsor Center (Candy ¥1 / Bread ¥3 / Coffee ¥10 / Custom Red Packet), **cumulative ¥10 auto-upgrade to Lifetime**, 6 distinct lightweight pure-Canvas celebration animations, a **replayable Milestone Badge Wall + personal history**, and a **live Supporter Leaderboard**.
 

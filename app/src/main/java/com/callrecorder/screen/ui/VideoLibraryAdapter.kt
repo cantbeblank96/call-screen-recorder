@@ -38,11 +38,15 @@ class VideoLibraryAdapter(
         private set
 
     private val selectedIds = LinkedHashSet<Long>()
+    private var expandedVideoId: Long? = null
 
     fun submitList(newItems: List<SavedVideoItem>) {
         items = newItems
         val validIds = newItems.map { it.id }.toSet()
         selectedIds.retainAll(validIds)
+        if (expandedVideoId != null && expandedVideoId !in validIds) {
+            expandedVideoId = null
+        }
         notifyDataSetChanged()
         onSelectionChanged(selectedIds.size)
     }
@@ -52,8 +56,11 @@ class VideoLibraryAdapter(
     fun setMultiSelectMode(enabled: Boolean, initialSelectedId: Long? = null) {
         isMultiSelectMode = enabled
         selectedIds.clear()
-        if (enabled && initialSelectedId != null) {
-            selectedIds.add(initialSelectedId)
+        if (enabled) {
+            expandedVideoId = null
+            if (initialSelectedId != null) {
+                selectedIds.add(initialSelectedId)
+            }
         }
         notifyDataSetChanged()
         onSelectionChanged(selectedIds.size)
@@ -115,9 +122,12 @@ class VideoLibraryAdapter(
                 b.tvCustomTags.visibility = View.GONE
             }
 
-            // Multi-select state
+            // Multi-select & default-collapsed action bar state
+            val isExpanded = !isMultiSelectMode && (expandedVideoId == item.id)
             b.cbSelect.visibility = if (isMultiSelectMode) View.VISIBLE else View.GONE
-            b.layoutCardActions.visibility = if (isMultiSelectMode) View.GONE else View.VISIBLE
+            b.tvExpandChevron.visibility = if (isMultiSelectMode) View.GONE else View.VISIBLE
+            b.tvExpandChevron.text = if (isExpanded) "▴" else "▾"
+            b.layoutCardActions.visibility = if (isExpanded) View.VISIBLE else View.GONE
             b.cbSelect.setOnCheckedChangeListener(null)
             b.cbSelect.isChecked = item.id in selectedIds
             b.cbSelect.setOnCheckedChangeListener { _, checked ->
@@ -151,7 +161,14 @@ class VideoLibraryAdapter(
                     b.cbSelect.isChecked = item.id in selectedIds
                     onSelectionChanged(selectedIds.size)
                 } else {
-                    onPlay(item)
+                    val prevId = expandedVideoId
+                    expandedVideoId = if (prevId == item.id) null else item.id
+                    if (prevId != null && prevId != item.id) {
+                        val prevIdx = items.indexOfFirst { it.id == prevId }
+                        if (prevIdx >= 0) notifyItemChanged(prevIdx)
+                    }
+                    val curIdx = bindingAdapterPosition
+                    if (curIdx >= 0) notifyItemChanged(curIdx) else notifyDataSetChanged()
                 }
             }
             b.root.setOnLongClickListener {

@@ -15,6 +15,7 @@ import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.FragmentSettingsBinding
 import com.callrecorder.screen.guide.DeviceGuideActivity
 import com.callrecorder.screen.guide.DeviceGuideProvider
+import com.callrecorder.screen.i18n.LanguageManager
 import com.callrecorder.screen.mux.CallRecordingScanner
 import com.callrecorder.screen.mux.PlanACompatLevel
 import com.callrecorder.screen.mux.PlanACompatibilityChecker
@@ -25,24 +26,26 @@ import com.callrecorder.screen.recorder.VideoQuality
 import com.callrecorder.screen.shizuku.ShizukuInstaller
 import com.callrecorder.screen.shizuku.ShizukuManager
 import com.callrecorder.screen.shizuku.ShizukuSetupStage
-import com.callrecorder.screen.sponsor.SponsorActivity
-import com.callrecorder.screen.sponsor.SponsorConfig
-import com.callrecorder.screen.sponsor.SponsorManager
-import com.callrecorder.screen.sponsor.SponsorSplashDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
+/**
+ * Cleanly structured Settings tab:
+ * - Group 1: Common Recording Settings (Mode, Quality/FPS, Save Location, Replay Buffer duration)
+ * - Group 2: Collapsible Advanced Engine Settings (Plan B & Plan A collapsed by default)
+ * - Group 3: General & Help (App Language Switcher zh-CN / zh-TW / en + Per-Device Guide)
+ */
 class SettingsFragment : Fragment() {
 
     private var _binding: FragmentSettingsBinding? = null
     private val binding get() = _binding!!
 
     private val hostActivity get() = requireActivity() as MainActivity
+
+    private var planBExpanded: Boolean = false
+    private var planAExpanded: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -79,9 +82,9 @@ class SettingsFragment : Fragment() {
         )
 
         val quality = AppSettings.getVideoQuality(ctx)
-        binding.btnPickQuality.text = if (quality == VideoQuality.HD_720P) "清晰度：720P" else "清晰度：1080P"
+        binding.btnPickQuality.text = if (quality == VideoQuality.HD_720P) "720P" else "1080P"
         val fps = AppSettings.getVideoFps(ctx)
-        binding.btnPickFps.text = "帧率：$fps FPS"
+        binding.btnPickFps.text = "$fps FPS"
 
         val saveRel = AppSettings.getSaveRelativeDir(ctx)
         binding.tvSaveLocationSummary.text = "/storage/emulated/0/$saveRel"
@@ -97,61 +100,54 @@ class SettingsFragment : Fragment() {
         val src = AudioSourceOptions.byId(AppSettings.getAudioSource(ctx))
         binding.tvSettingsAudioSummary.text = "当前音频源：${src.title}\n${src.description}"
 
+        val shizukuShort: String
         when (ShizukuInstaller.getStage(ctx)) {
             ShizukuSetupStage.NOT_INSTALLED -> {
+                shizukuShort = "未安装"
                 binding.tvSettingsShizukuStatus.text = "状态：未安装 Shizuku（点下方一键离线安装）"
-                binding.btnSettingsShizuku.text = "① 一键安装 Shizuku"
+                binding.btnSettingsShizuku.text = "① 一键安装"
             }
             ShizukuSetupStage.INSTALLED_NOT_RUNNING -> {
+                shizukuShort = "未运行"
                 binding.tvSettingsShizukuStatus.text = "状态：已安装 Shizuku，但服务未运行"
                 binding.btnSettingsShizuku.text = "② 打开激活"
             }
             ShizukuSetupStage.RUNNING_NOT_AUTHORIZED -> {
+                shizukuShort = "待授权"
                 binding.tvSettingsShizukuStatus.text = "状态：Shizuku 服务已运行，等待授权"
                 binding.btnSettingsShizuku.text = "③ 一键授权"
             }
             ShizukuSetupStage.READY -> {
+                shizukuShort = "✅ 已就绪"
                 binding.tvSettingsShizukuStatus.text = "✅ 已授权（UID ${ShizukuManager.getUid()}）"
                 binding.btnSettingsShizuku.text = "状态正常"
             }
         }
+        binding.tvPlanBCollapsedSummary.text = "$shizukuShort · ${src.title} · ${"%.1f".format(gain)}x"
 
+        applyExpandState()
         refreshPlanAStatus()
-        refreshSponsorStatus()
+
+        val currentLang = LanguageManager.getSavedLanguage(ctx)
+        binding.tvSettingsLanguageValue.text = LanguageManager.displayNameFor(currentLang)
 
         val brandKey = DeviceGuideProvider.detectCurrentBrandKey()
         val brandLabel = DeviceGuideProvider.ALL_BRAND_KEYS.firstOrNull { it.first == brandKey }?.second ?: Build.MANUFACTURER
-        binding.tvSettingsGuideSubtitle.text = "已识别：$brandLabel · 一步一步直达系统设置"
-
-        binding.tvDeviceAbout.text = buildString {
-            append("通话录屏助手 v0.7.0\n")
-            append("设备：${Build.MANUFACTURER} ${Build.MODEL}\n")
-            append("系统：Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-        }
+        binding.tvSettingsGuideSubtitle.text = "$brandLabel · Android ${Build.VERSION.RELEASE}"
     }
 
-    private fun refreshSponsorStatus() {
-        val ctx = requireContext()
-        val supporter = SponsorManager.getSupporterStatus(ctx)
-        val serverUrl = SponsorManager.getServerBaseUrl(ctx)
-        val viewed = SponsorManager.getMonthlyViewCount(ctx)
-        binding.tvSponsorStatus.text = if (supporter.isSupporter) {
-            val expText = if (supporter.expiresAtSec == 0L) {
-                "永久有效"
-            } else {
-                val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-                "有效期至 ${fmt.format(Date(supporter.expiresAtSec * 1000L))}"
-            }
-            "✅ 感谢支持！${supporter.levelTitle} · 已累计 ${SponsorManager.formatYuan(supporter.totalAmountFen)}（$expText）"
-        } else {
-            val serverHint = if (serverUrl.isEmpty()) "后端未配置（当前完全静默免打扰）" else "后端已连接：$serverUrl"
-            "全部功能免费开源，零第三方广告 SDK。\n本月开屏展示：$viewed / ${SponsorConfig.DEFAULT_MONTHLY_CAP} 次 · 累计满 ¥10 自动永久免打扰。\n$serverHint"
-        }
+    private fun applyExpandState() {
+        binding.bodyPlanBAdvanced.visibility = if (planBExpanded) View.VISIBLE else View.GONE
+        binding.tvPlanBExpandArrow.text = getString(if (planBExpanded) R.string.common_collapse else R.string.common_expand)
+
+        binding.bodyPlanAAdvanced.visibility = if (planAExpanded) View.VISIBLE else View.GONE
+        binding.tvPlanAExpandArrow.text = getString(if (planAExpanded) R.string.common_collapse else R.string.common_expand)
     }
 
     private fun refreshPlanAStatus() {
         val ctx = requireContext().applicationContext
         val compat = PlanACompatibilityChecker.check(ctx)
+        binding.tvPlanACollapsedSummary.text = compat.title
         val compatBanner = "${compat.title}\n${compat.detail}\n"
 
         if (!hostActivity.hasAllFilesAccess()) {
@@ -171,6 +167,18 @@ class SettingsFragment : Fragment() {
     }
 
     private fun setupListeners() {
+        binding.headerPlanBAdvanced.setOnClickListener {
+            planBExpanded = !planBExpanded
+            applyExpandState()
+        }
+
+        binding.headerPlanAAdvanced.setOnClickListener {
+            planAExpanded = !planAExpanded
+            applyExpandState()
+        }
+
+        binding.btnSettingsPickLanguage.setOnClickListener { showLanguagePicker() }
+
         binding.btnSettingsOpenGuide.setOnClickListener {
             startActivity(Intent(requireContext(), DeviceGuideActivity::class.java))
         }
@@ -209,7 +217,7 @@ class SettingsFragment : Fragment() {
                     refreshAllUi()
                     d.dismiss()
                 }
-                .setNegativeButton("取消", null)
+                .setNegativeButton(getString(R.string.common_cancel), null)
                 .show()
         }
 
@@ -223,7 +231,7 @@ class SettingsFragment : Fragment() {
                     refreshAllUi()
                     d.dismiss()
                 }
-                .setNegativeButton("取消", null)
+                .setNegativeButton(getString(R.string.common_cancel), null)
                 .show()
         }
 
@@ -251,13 +259,17 @@ class SettingsFragment : Fragment() {
                     refreshAllUi()
                     d.dismiss()
                 }
-                .setNegativeButton("取消", null)
+                .setNegativeButton(getString(R.string.common_cancel), null)
                 .show()
         }
 
         binding.sliderSettingsGain.addOnChangeListener { _, value, _ ->
             AppSettings.setAudioGain(requireContext(), value)
             binding.tvSettingsGainLabel.text = "录音音量增益：${"%.1f".format(value)}x"
+            val src = AudioSourceOptions.byId(AppSettings.getAudioSource(requireContext()))
+            val stage = ShizukuInstaller.getStage(requireContext())
+            val short = if (stage == ShizukuSetupStage.READY) "✅ 已就绪" else "Shizuku"
+            binding.tvPlanBCollapsedSummary.text = "$short · ${src.title} · ${"%.1f".format(value)}x"
         }
 
         binding.btnSettingsAllFiles.setOnClickListener {
@@ -273,38 +285,32 @@ class SettingsFragment : Fragment() {
                 .setTitle("自定义系统录音目录")
                 .setMessage("输入保存通话/微信录音的绝对路径（留空则仅使用内置目录）：")
                 .setView(input)
-                .setPositiveButton("保存") { _, _ ->
+                .setPositiveButton(getString(R.string.common_save)) { _, _ ->
                     CallRecordingScanner.setCustomDir(requireContext(), input.text.toString())
                     refreshPlanAStatus()
                 }
-                .setNegativeButton("取消", null)
+                .setNegativeButton(getString(R.string.common_cancel), null)
                 .show()
         }
+    }
 
-        binding.btnOpenSponsorCenter.setOnClickListener {
-            startActivity(Intent(requireContext(), SponsorActivity::class.java))
-        }
+    private fun showLanguagePicker() {
+        val ctx = requireContext()
+        val labels = arrayOf("简体中文（默认）", "繁體中文", "English")
+        val tags = arrayOf(LanguageManager.LANG_ZH_CN, LanguageManager.LANG_ZH_TW, LanguageManager.LANG_EN)
+        val cur = tags.indexOf(LanguageManager.getSavedLanguage(ctx)).coerceAtLeast(0)
 
-        binding.btnPreviewSponsor.setOnClickListener {
-            SponsorSplashDialog.show(requireContext(), SponsorManager.defaultPreviewCard(), 1, isPreview = true)
-        }
-
-        binding.btnSponsorServerUrl.setOnClickListener {
-            val input = EditText(requireContext()).apply {
-                hint = "https://api.yourdomain.com"
-                setText(SponsorManager.getServerBaseUrl(requireContext()))
-            }
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("配置个人赞助后端地址")
-                .setMessage("填入你自部署 server/ 的 HTTPS 地址（留空则不请求后端、完全离线静默运行）：")
-                .setView(input)
-                .setPositiveButton("保存") { _, _ ->
-                    SponsorManager.setCustomServerBaseUrl(requireContext(), input.text.toString())
-                    refreshSponsorStatus()
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(getString(R.string.settings_language_title))
+            .setSingleChoiceItems(labels, cur) { dialog, which ->
+                dialog.dismiss()
+                val chosenTag = tags[which]
+                if (chosenTag != LanguageManager.getSavedLanguage(ctx)) {
+                    LanguageManager.setLanguage(ctx, chosenTag)
                 }
-                .setNegativeButton("取消", null)
-                .show()
-        }
+            }
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .show()
     }
 
     private fun showSaveLocationPicker() {
@@ -325,32 +331,32 @@ class SettingsFragment : Fragment() {
             .let { if (it >= 0) it else 3 }
 
         MaterialAlertDialogBuilder(ctx)
-            .setTitle("选择视频保存位置")
+            .setTitle(getString(R.string.settings_save_location))
             .setSingleChoiceItems(presets, checkedIdx) { dialog, which ->
                 dialog.dismiss()
                 if (which < presetValues.size) {
-                    val saved = AppSettings.setSaveRelativeDir(ctx, presetValues[which])
+                    AppSettings.setSaveRelativeDir(ctx, presetValues[which])
                     refreshAllUi()
-                    Toast.makeText(ctx, "保存位置已更新为 /storage/emulated/0/$saved", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, "/storage/emulated/0/${AppSettings.getSaveRelativeDir(ctx)}", Toast.LENGTH_SHORT).show()
                 } else {
                     val input = EditText(ctx).apply {
-                        hint = "例如 Movies/MyCallVideos 或 DCIM/CallRec"
+                        hint = "Movies/MyCallVideos or DCIM/CallRec"
                         setText(current)
                     }
                     MaterialAlertDialogBuilder(ctx)
-                        .setTitle("自定义视频保存目录")
-                        .setMessage("受 Android 10+ 系统媒体库规范限制，保存路径需位于 Movies/ 或 DCIM/ 下（只填文件夹名会自动放入 Movies/）：")
+                        .setTitle(getString(R.string.settings_save_location))
+                        .setMessage("受 Android 10+ 媒体库规范限制，保存路径需位于 Movies/ 或 DCIM/ 下（只填文件夹名会自动放入 Movies/）：")
                         .setView(input)
-                        .setPositiveButton("保存") { _, _ ->
-                            val saved = AppSettings.setSaveRelativeDir(ctx, input.text.toString())
+                        .setPositiveButton(getString(R.string.common_save)) { _, _ ->
+                            AppSettings.setSaveRelativeDir(ctx, input.text.toString())
                             refreshAllUi()
-                            Toast.makeText(ctx, "保存位置已更新为 /storage/emulated/0/$saved", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, "/storage/emulated/0/${AppSettings.getSaveRelativeDir(ctx)}", Toast.LENGTH_SHORT).show()
                         }
-                        .setNegativeButton("取消", null)
+                        .setNegativeButton(getString(R.string.common_cancel), null)
                         .show()
                 }
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
     }
 }

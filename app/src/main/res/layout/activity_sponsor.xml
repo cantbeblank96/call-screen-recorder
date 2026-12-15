@@ -30,7 +30,7 @@
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:singleLine="true"
-                android:text="返回"
+                android:text="@string/common_back"
                 android:textSize="12sp" />
 
             <TextView
@@ -38,7 +38,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
-                android:text="赞助支持作者"
+                android:text="@string/sponsor_title"
                 android:textSize="19sp"
                 android:textStyle="bold" />
 
@@ -54,7 +54,7 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:singleLine="true"
-                android:text="预览特效"
+                android:text="@string/sponsor_preview_fx"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -138,7 +138,7 @@
                                     android:paddingStart="10dp"
                                     android:paddingEnd="10dp"
                                     android:singleLine="true"
-                                    android:text="上榜昵称"
+                                    android:text="@string/sponsor_nickname"
                                     android:textSize="11.5sp" />
 
                                 <com.google.android.material.button.MaterialButton
@@ -154,7 +154,7 @@
                                     android:paddingStart="10dp"
                                     android:paddingEnd="10dp"
                                     android:singleLine="true"
-                                    android:text="赞助记录"
+                                    android:text="@string/sponsor_history"
                                     android:textSize="11.5sp" />
                             </LinearLayout>
                         </LinearLayout>
@@ -185,7 +185,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
-                    android:text="选择一份心意（全部金额累计计算）"
+                    android:text="@string/sponsor_choose_tier"
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
@@ -225,7 +225,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
-                                android:text="请作者吃颗糖"
+                                android:text="@string/sponsor_candy_title"
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
 
@@ -244,7 +244,7 @@
                                 android:layout_marginTop="2dp"
                                 android:alpha="0.72"
                                 android:gravity="center"
-                                android:text="免 3 个月开屏\n彩带爱心动画"
+                                android:text="@string/sponsor_candy_desc"
                                 android:textSize="11.5sp" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -278,7 +278,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
-                                android:text="请作者吃个面包"
+                                android:text="@string/sponsor_bread_title"
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
 
@@ -297,7 +297,7 @@
                                 android:layout_marginTop="2dp"
                                 android:alpha="0.72"
                                 android:gravity="center"
-                                android:text="免 1 年开屏\n3个面包+1颗糖=永久"
+                                android:text="@string/sponsor_bread_desc"
                                 android:textSize="11.5sp" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -339,7 +339,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
-                                android:text="请作者喝杯咖啡"
+                                android:text="@string/sponsor_coffee_title"
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
 
@@ -358,7 +358,7 @@
                                 android:layout_marginTop="2dp"
                                 android:alpha="0.72"
                                 android:gravity="center"
-                                android:text="一步到位永久免打扰\n金色礼炮动画"
+                                android:text="@string/sponsor_coffee_desc"
                                 android:textSize="11.5sp" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -392,7 +392,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
-                                android:text="给作者发个红包"
+                                android:text="@string/sponsor_redpacket_title"
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
 
@@ -400,7 +400,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
-                                android:text="任意金额"
+                                android:text="@string/sponsor_redpacket_price"
                                 android:textColor="#EF4444"
                                 android:textSize="18sp"
                                 android:textStyle="bold" />
@@ -411,7 +411,7 @@
                                 android:layout_marginTop="2dp"
                                 android:alpha="0.72"
                                 android:gravity="center"
-                                android:text="¥20/40/80+ 倍增解锁\n星光/流星/超新星特效"
+                                android:text="@string/sponsor_redpacket_desc"
                                 android:textSize="11.5sp" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -423,7 +423,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:layout_marginTop="16dp"
-                    android:text="已有激活码？立即输入解锁 / 累计金额"
+                    android:text="@string/sponsor_activate_btn"
                     android:textSize="14sp" />
 
                 <!-- Escalation Rule Hint -->
@@ -459,7 +459,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="🏅 我的赞助勋章墙"
+                                android:text="@string/sponsor_badge_wall_title"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
@@ -477,7 +477,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:alpha="0.72"
-                            android:text="累计达到对应金额自动点亮勋章，点击已解锁勋章可随时重温专属庆祝特效！"
+                            android:text="@string/sponsor_badge_wall_hint"
                             android:textSize="11.5sp" />
 
                         <LinearLayout
@@ -513,7 +513,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="🏆 赞助鸣谢排行榜"
+                                android:text="@string/sponsor_leaderboard_title"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 

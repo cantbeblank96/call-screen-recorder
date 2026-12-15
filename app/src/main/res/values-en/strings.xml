@@ -1,0 +1,131 @@
+<resources>
+    <string name="app_name">CallScreenRecorder</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_record">Record</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_me">Me</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Common -->
+    <string name="common_cancel">Cancel</string>
+    <string name="common_save">Save</string>
+    <string name="common_done">Done</string>
+    <string name="common_back">Back</string>
+    <string name="common_ok">Got it</string>
+    <string name="common_close">Close</string>
+    <string name="common_expand">Expand ▾</string>
+    <string name="common_collapse">Collapse ▴</string>
+
+    <!-- Record Tab -->
+    <string name="record_engine_b">Plan B · Shizuku Real-Time</string>
+    <string name="record_engine_a">Plan A · OEM Call Recording Mux</string>
+    <string name="record_checking">Checking…</string>
+    <string name="record_ready">Ready</string>
+    <string name="record_start">Start Recording</string>
+    <string name="record_stop">Stop Recording</string>
+    <string name="record_pause">⏸ Pause</string>
+    <string name="record_resume">▶ Resume</string>
+    <string name="record_stop_monitor">Stop Auto Monitor</string>
+    <string name="record_open_guide">Device Guide</string>
+    <string name="record_switch_plan_b">Switch to Plan B (Recommended)</string>
+    <string name="record_trigger_section">Trigger Mode</string>
+    <string name="record_trigger_manual">Manual</string>
+    <string name="record_trigger_auto">Auto Full</string>
+    <string name="record_trigger_replay">Replay Buffer</string>
+    <string name="record_scope_label">Monitor scope:</string>
+    <string name="record_scope_wechat">WeChat Only</string>
+    <string name="record_scope_any">Any VoIP Call</string>
+    <string name="record_min_3">3 min</string>
+    <string name="record_min_5">5 min</string>
+    <string name="record_min_10">10 min</string>
+    <string name="record_min_15">15 min</string>
+    <string name="record_min_20">20 min</string>
+    <string name="record_switch_floating">Show floating control pill during recording</string>
+    <string name="record_switch_include_floating">Include floating pill in recorded video</string>
+    <string name="record_floating_hint_excluded">✨ Hidden in video: Visible &amp; interactive on screen, omitted cleanly from video (requires Shizuku, no black box).</string>
+    <string name="record_floating_hint_included">Current: The floating pill will be captured inside the video.</string>
+    <string name="record_raw_auto_mux">Auto Match &amp; Mux</string>
+    <string name="record_raw_pick_sys">Pick OEM Audio</string>
+    <string name="record_raw_pick_manual">Pick Audio File</string>
+    <string name="record_raw_save_only">Save Silent Video</string>
+
+    <!-- Library Tab -->
+    <string name="library_title">Video Library</string>
+    <string name="library_loading">Loading recordings…</string>
+    <string name="library_multi_select">Select</string>
+    <string name="library_refresh">Refresh</string>
+    <string name="library_select_all">All</string>
+    <string name="library_batch_tag">Batch Tag</string>
+    <string name="library_batch_share">Batch Share</string>
+    <string name="library_batch_delete">Batch Delete</string>
+    <string name="library_filter_all">All</string>
+    <string name="library_filter_replay">Replay</string>
+    <string name="library_filter_auto">Auto</string>
+    <string name="library_filter_manual">Manual</string>
+    <string name="library_filter_merged">Plan A Mux</string>
+    <string name="library_gesture_hint">Tap to expand actions · Swipe right to pin · Swipe left for menu · Long-press for all</string>
+    <string name="library_raw_entry">View Unmerged Plan A Raw Videos</string>
+    <string name="library_empty">No recordings yet\nFinished recordings appear here &amp; in Gallery automatically</string>
+    <string name="library_btn_play">Play</string>
+    <string name="library_btn_share">Share</string>
+    <string name="library_btn_tags">Tags</string>
+    <string name="library_btn_more">More</string>
+    <string name="library_pinned_badge">Pinned</string>
+
+    <!-- Me Tab -->
+    <string name="me_title">Me</string>
+    <string name="me_account_subtitle">Anonymous Local Identity (No Phone · No Login)</string>
+    <string name="me_edit_nickname">Nickname</string>
+    <string name="me_copy_device_id">Copy ID</string>
+    <string name="me_sponsor_card_title">Support Open Source &amp; Sponsorship</string>
+    <string name="me_sponsor_center_btn">🍬 Open Sponsor Center · Badges &amp; Leaderboard</string>
+    <string name="me_history_btn">History</string>
+    <string name="me_preview_splash_btn">Preview Splash</string>
+    <string name="me_server_url_btn">Backend Server URL</string>
+    <string name="me_about_card_title">Device &amp; Open-Source Promise</string>
+    <string name="me_free_promise">100% free and open-source core features. Zero paywalls, zero third-party ad SDKs — voluntary sponsorship only.</string>
+    <string name="me_open_device_guide">Per-Device Setup Guide</string>
+
+    <!-- Settings Tab -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_sec_recording">Recording Preferences</string>
+    <string name="settings_sec_engine">Audio Capture Engine</string>
+    <string name="settings_mode_b">Plan B · Shizuku</string>
+    <string name="settings_mode_a">Plan A · Call Mux</string>
+    <string name="settings_save_location">Save Location</string>
+    <string name="settings_change_location">Change</string>
+    <string name="settings_sec_advanced">Advanced Engine Settings</string>
+    <string name="settings_adv_plan_b_title">Plan B (Shizuku) Advanced</string>
+    <string name="settings_adv_plan_a_title">Plan A (OEM Mux) Advanced</string>
+    <string name="settings_manage_shizuku">Manage Shizuku</string>
+    <string name="settings_switch_audio_source">Audio Source</string>
+    <string name="settings_grant_all_files">Grant Folder Access</string>
+    <string name="settings_custom_audio_dir">Custom Audio Dir</string>
+    <string name="settings_sec_general">General &amp; Help</string>
+    <string name="settings_language_title">App Language</string>
+    <string name="settings_language_pick">Change</string>
+    <string name="settings_guide_title">Per-Device Setup Guide</string>
+    <string name="settings_guide_open">Open Guide</string>
+
+    <!-- Sponsor Center -->
+    <string name="sponsor_title">Support the Author</string>
+    <string name="sponsor_preview_fx">Preview FX</string>
+    <string name="sponsor_nickname">Nickname</string>
+    <string name="sponsor_history">History</string>
+    <string name="sponsor_choose_tier">Choose a Treat (All Amounts Accumulate)</string>
+    <string name="sponsor_candy_title">Buy a Candy</string>
+    <string name="sponsor_candy_desc">3 months ad-free\nBalloon Candy Party</string>
+    <string name="sponsor_bread_title">Buy a Bread</string>
+    <string name="sponsor_bread_desc">1 year ad-free\n3×Bread+1×Candy=Lifetime</string>
+    <string name="sponsor_coffee_title">Buy a Coffee</string>
+    <string name="sponsor_coffee_desc">Lifetime ad-free\nGolden Sunburst FX</string>
+    <string name="sponsor_redpacket_title">Send a Red Packet</string>
+    <string name="sponsor_redpacket_price">Any Amount</string>
+    <string name="sponsor_redpacket_desc">¥20/40/80/160+ Tiers\nAurora/Meteor/Crown/Warp</string>
+    <string name="sponsor_activate_btn">Have an Activation Code? Redeem / Accumulate</string>
+    <string name="sponsor_badge_wall_title">🏅 Milestone Badge Wall</string>
+    <string name="sponsor_badge_wall_hint">Unlock badges as your cumulative total grows. Tap any unlocked badge to replay its animation!</string>
+    <string name="sponsor_leaderboard_title">🏆 Supporter Leaderboard</string>
+    <string name="sponsor_splash_open_center">Tiers &amp; Leaderboard</string>
+</resources>
