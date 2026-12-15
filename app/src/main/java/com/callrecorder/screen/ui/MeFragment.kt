@@ -80,29 +80,50 @@ class MeFragment : Fragment() {
             else -> "🎙️"
         }
 
-        binding.tvMeNickname.text = supporter.nickname
-        binding.tvMeHonorTag.text = "${supporter.levelTitle} · 累计 ${SponsorManager.formatYuan(supporter.totalAmountFen)} · 勋章 $unlockedBadges/${SponsorManager.MILESTONE_BADGES.size}"
+        val displayNick = if (supporter.nickname == "热心朋友") getString(R.string.common_default_nickname) else supporter.nickname
+        val localizedLevel = localizedLevelTitle(supporter.celebrationLevel)
+        binding.tvMeNickname.text = displayNick
+        binding.tvMeHonorTag.text = getString(
+            R.string.me_honor_summary,
+            localizedLevel,
+            SponsorManager.formatYuan(supporter.totalAmountFen),
+            unlockedBadges,
+            SponsorManager.MILESTONE_BADGES.size
+        )
         binding.tvMeDeviceHash.text = "${getString(R.string.me_account_subtitle)} · ID $maskedDevice"
 
         val serverUrl = SponsorManager.getServerBaseUrl(ctx)
         val viewed = SponsorManager.getMonthlyViewCount(ctx)
         binding.tvMeSponsorStatus.text = if (supporter.isSupporter) {
             val expText = if (supporter.expiresAtSec == 0L) {
-                "永久有效"
+                getString(R.string.me_sponsor_forever)
             } else {
-                val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-                "有效期至 ${fmt.format(Date(supporter.expiresAtSec * 1000L))}"
+                val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                getString(R.string.me_sponsor_until, fmt.format(Date(supporter.expiresAtSec * 1000L)))
             }
-            "✅ 感谢支持！当前已免打扰（$expText · 累计 ${SponsorManager.formatYuan(supporter.totalAmountFen)}）"
+            getString(R.string.me_sponsor_active_status, expText, SponsorManager.formatYuan(supporter.totalAmountFen))
         } else {
-            val serverHint = if (serverUrl.isEmpty()) "个人后端未配置（完全离线静默运行）" else "后端已连接：$serverUrl"
-            "本月开屏展示：$viewed / ${SponsorConfig.DEFAULT_MONTHLY_CAP} 次 · 累计满 ¥10 自动永久免打扰。\n$serverHint"
+            val serverHint = if (serverUrl.isEmpty()) {
+                getString(R.string.me_server_not_configured)
+            } else {
+                getString(R.string.me_server_connected, serverUrl)
+            }
+            getString(R.string.me_sponsor_free_status, viewed, SponsorConfig.DEFAULT_MONTHLY_CAP, serverHint)
         }
 
         binding.tvMeDeviceInfo.text = buildString {
-            append("${getString(R.string.app_name)} v0.8.0\n")
+            append("${getString(R.string.app_name)} v0.8.1\n")
             append("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         }
+    }
+
+    private fun localizedLevelTitle(level: Int): String = when {
+        level <= 0 -> getString(R.string.sponsor_level_0)
+        level == 1 -> getString(R.string.sponsor_level_1)
+        level == 2 -> getString(R.string.sponsor_level_2)
+        level == 3 -> getString(R.string.sponsor_level_3)
+        level == 4 -> getString(R.string.sponsor_level_4)
+        else -> getString(R.string.sponsor_level_5)
     }
 
     private fun setupListeners() {
@@ -133,8 +154,8 @@ class MeFragment : Fragment() {
                 setText(SponsorManager.getServerBaseUrl(ctx))
             }
             MaterialAlertDialogBuilder(ctx)
-                .setTitle("配置个人赞助后端地址")
-                .setMessage("填入你自部署 server/ 的 HTTPS 地址（留空则不请求后端、完全离线静默运行）：")
+                .setTitle(getString(R.string.me_dialog_server_title))
+                .setMessage(getString(R.string.me_dialog_server_msg))
                 .setView(input)
                 .setPositiveButton(getString(R.string.common_save)) { _, _ ->
                     SponsorManager.setCustomServerBaseUrl(ctx, input.text.toString())
@@ -156,8 +177,8 @@ class MeFragment : Fragment() {
             setText(SponsorManager.getLocalNickname(ctx))
         }
         MaterialAlertDialogBuilder(ctx)
-            .setTitle("设置匿名展示昵称")
-            .setMessage("本软件免注册免登录，昵称仅用于个人展示与赞助鸣谢榜（默认“热心朋友”）：")
+            .setTitle(getString(R.string.me_dialog_nick_title))
+            .setMessage(getString(R.string.me_dialog_nick_msg))
             .setView(input)
             .setPositiveButton(getString(R.string.common_save)) { _, _ ->
                 val nick = input.text.toString().trim()

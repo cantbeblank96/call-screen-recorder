@@ -433,7 +433,7 @@
                     android:layout_marginTop="8dp"
                     android:alpha="0.72"
                     android:lineSpacingExtra="2dp"
-                    android:text="✨ 彩蛋机制：累计超过 ¥10 后，每翻一倍（¥10 → ¥20 → ¥40 → ¥80 → ¥160…）自动解锁更华丽的纯代码粒子庆祝动画，零额外安装包体积负担！"
+                    android:text="@string/sponsor_escalation_hint"
                     android:textSize="12sp" />
 
                 <!-- Milestone Badge Wall Card (tap unlocked badge to replay its animation!) -->

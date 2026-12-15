@@ -91,36 +91,36 @@ class SettingsFragment : Fragment() {
 
         val replayMins = AppSettings.getReplayMinutes(ctx)
         binding.sliderReplayMinutes.value = replayMins.toFloat()
-        binding.tvReplaySliderLabel.text = "回溯缓存最大时长：$replayMins 分钟"
+        binding.tvReplaySliderLabel.text = getString(R.string.settings_replay_slider, replayMins)
 
         val gain = AppSettings.getAudioGain(ctx)
         binding.sliderSettingsGain.value = gain
-        binding.tvSettingsGainLabel.text = "录音音量增益：${"%.1f".format(gain)}x"
+        binding.tvSettingsGainLabel.text = getString(R.string.settings_gain_slider, "%.1f".format(gain))
 
         val src = AudioSourceOptions.byId(AppSettings.getAudioSource(ctx))
-        binding.tvSettingsAudioSummary.text = "当前音频源：${src.title}\n${src.description}"
+        binding.tvSettingsAudioSummary.text = getString(R.string.settings_audio_summary, src.title, src.description)
 
         val shizukuShort: String
         when (ShizukuInstaller.getStage(ctx)) {
             ShizukuSetupStage.NOT_INSTALLED -> {
-                shizukuShort = "未安装"
-                binding.tvSettingsShizukuStatus.text = "状态：未安装 Shizuku（点下方一键离线安装）"
-                binding.btnSettingsShizuku.text = "① 一键安装"
+                shizukuShort = getString(R.string.settings_shizuku_short_not_installed)
+                binding.tvSettingsShizukuStatus.text = getString(R.string.settings_shizuku_status_not_installed)
+                binding.btnSettingsShizuku.text = getString(R.string.settings_shizuku_btn_install)
             }
             ShizukuSetupStage.INSTALLED_NOT_RUNNING -> {
-                shizukuShort = "未运行"
-                binding.tvSettingsShizukuStatus.text = "状态：已安装 Shizuku，但服务未运行"
-                binding.btnSettingsShizuku.text = "② 打开激活"
+                shizukuShort = getString(R.string.settings_shizuku_short_not_running)
+                binding.tvSettingsShizukuStatus.text = getString(R.string.settings_shizuku_status_not_running)
+                binding.btnSettingsShizuku.text = getString(R.string.settings_shizuku_btn_activate)
             }
             ShizukuSetupStage.RUNNING_NOT_AUTHORIZED -> {
-                shizukuShort = "待授权"
-                binding.tvSettingsShizukuStatus.text = "状态：Shizuku 服务已运行，等待授权"
-                binding.btnSettingsShizuku.text = "③ 一键授权"
+                shizukuShort = getString(R.string.settings_shizuku_short_not_auth)
+                binding.tvSettingsShizukuStatus.text = getString(R.string.settings_shizuku_status_not_auth)
+                binding.btnSettingsShizuku.text = getString(R.string.settings_shizuku_btn_auth)
             }
             ShizukuSetupStage.READY -> {
-                shizukuShort = "✅ 已就绪"
-                binding.tvSettingsShizukuStatus.text = "✅ 已授权（UID ${ShizukuManager.getUid()}）"
-                binding.btnSettingsShizuku.text = "状态正常"
+                shizukuShort = getString(R.string.settings_shizuku_short_ready)
+                binding.tvSettingsShizukuStatus.text = getString(R.string.settings_shizuku_status_ready, ShizukuManager.getUid())
+                binding.btnSettingsShizuku.text = getString(R.string.settings_shizuku_btn_ok)
             }
         }
         binding.tvPlanBCollapsedSummary.text = "$shizukuShort · ${src.title} · ${"%.1f".format(gain)}x"
@@ -145,22 +145,23 @@ class SettingsFragment : Fragment() {
     }
 
     private fun refreshPlanAStatus() {
-        val ctx = requireContext().applicationContext
+        val ctx = requireContext()
         val compat = PlanACompatibilityChecker.check(ctx)
         binding.tvPlanACollapsedSummary.text = compat.title
         val compatBanner = "${compat.title}\n${compat.detail}\n"
 
         if (!hostActivity.hasAllFilesAccess()) {
-            binding.tvSettingsPlanAStatus.text = "$compatBanner\n文件权限：尚未授权“所有文件访问权限”"
+            binding.tvSettingsPlanAStatus.text = "$compatBanner\n${getString(R.string.settings_plan_a_no_all_files)}"
             return
         }
+        val appCtx = ctx.applicationContext
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            val dirs = CallRecordingScanner.getExistingScanDirs(ctx)
-            val recent = CallRecordingScanner.listRecentRecordings(ctx, 5)
-            val dirText = dirs.joinToString("\n") { "• ${it.absolutePath}" }.ifEmpty { "（未发现默认录音目录）" }
+            val dirs = CallRecordingScanner.getExistingScanDirs(appCtx)
+            val recent = CallRecordingScanner.listRecentRecordings(appCtx, 5)
+            val dirText = dirs.joinToString("\n") { "• ${it.absolutePath}" }.ifEmpty { "-" }
             withContext(Dispatchers.Main) {
                 if (_binding != null) {
-                    binding.tvSettingsPlanAStatus.text = "$compatBanner\n已授权文件访问（检测到 ${recent.size}+ 条本地录音）：\n$dirText"
+                    binding.tvSettingsPlanAStatus.text = "$compatBanner\n${getString(R.string.settings_plan_a_has_all_files, recent.size)}\n$dirText"
                 }
             }
         }
@@ -208,10 +209,10 @@ class SettingsFragment : Fragment() {
         }
 
         binding.btnPickQuality.setOnClickListener {
-            val items = VideoQuality.entries.map { it.label }.toTypedArray()
+            val items = arrayOf("720P HD", "1080P Full HD")
             val cur = VideoQuality.entries.indexOf(AppSettings.getVideoQuality(requireContext())).coerceAtLeast(0)
             MaterialAlertDialogBuilder(requireContext())
-                .setTitle("选择录屏清晰度")
+                .setTitle(getString(R.string.settings_pick_quality_title))
                 .setSingleChoiceItems(items, cur) { d, which ->
                     AppSettings.setVideoQuality(requireContext(), VideoQuality.entries[which])
                     refreshAllUi()
@@ -222,10 +223,10 @@ class SettingsFragment : Fragment() {
         }
 
         binding.btnPickFps.setOnClickListener {
-            val options = arrayOf("30 FPS（流畅推荐）", "24 FPS（更省空间，适合长时间回溯）")
+            val options = arrayOf("30 FPS", "24 FPS")
             val cur = if (AppSettings.getVideoFps(requireContext()) == 30) 0 else 1
             MaterialAlertDialogBuilder(requireContext())
-                .setTitle("选择录屏帧率")
+                .setTitle(getString(R.string.settings_pick_fps_title))
                 .setSingleChoiceItems(options, cur) { d, which ->
                     AppSettings.setVideoFps(requireContext(), if (which == 0) 30 else 24)
                     refreshAllUi()
@@ -240,7 +241,7 @@ class SettingsFragment : Fragment() {
         binding.sliderReplayMinutes.addOnChangeListener { _, value, _ ->
             val mins = value.toInt()
             AppSettings.setReplayMinutes(requireContext(), mins)
-            binding.tvReplaySliderLabel.text = "回溯缓存最大时长：$mins 分钟"
+            binding.tvReplaySliderLabel.text = getString(R.string.settings_replay_slider, mins)
         }
 
         binding.btnSettingsShizuku.setOnClickListener {
@@ -253,7 +254,7 @@ class SettingsFragment : Fragment() {
                 it.sourceId == AppSettings.getAudioSource(requireContext())
             }.coerceAtLeast(0)
             MaterialAlertDialogBuilder(requireContext())
-                .setTitle("选择方案 B 音频源")
+                .setTitle(getString(R.string.settings_pick_audio_title))
                 .setSingleChoiceItems(items, cur) { d, which ->
                     AppSettings.setAudioSource(requireContext(), AudioSourceOptions.ALL[which].sourceId)
                     refreshAllUi()
@@ -265,10 +266,10 @@ class SettingsFragment : Fragment() {
 
         binding.sliderSettingsGain.addOnChangeListener { _, value, _ ->
             AppSettings.setAudioGain(requireContext(), value)
-            binding.tvSettingsGainLabel.text = "录音音量增益：${"%.1f".format(value)}x"
+            binding.tvSettingsGainLabel.text = getString(R.string.settings_gain_slider, "%.1f".format(value))
             val src = AudioSourceOptions.byId(AppSettings.getAudioSource(requireContext()))
             val stage = ShizukuInstaller.getStage(requireContext())
-            val short = if (stage == ShizukuSetupStage.READY) "✅ 已就绪" else "Shizuku"
+            val short = if (stage == ShizukuSetupStage.READY) getString(R.string.settings_shizuku_short_ready) else "Shizuku"
             binding.tvPlanBCollapsedSummary.text = "$short · ${src.title} · ${"%.1f".format(value)}x"
         }
 

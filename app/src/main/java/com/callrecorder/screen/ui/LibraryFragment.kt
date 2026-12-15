@@ -72,7 +72,7 @@ class LibraryFragment : Fragment() {
             onOpenMenu = ::showVideoBottomMenu,
             onSelectionChanged = { count ->
                 if (_binding != null) {
-                    binding.tvSelectedCount.text = "已选 $count 项"
+                    binding.tvSelectedCount.text = getString(R.string.library_selected_count, count)
                 }
             }
         )
@@ -123,7 +123,7 @@ class LibraryFragment : Fragment() {
     private fun setMultiSelect(enabled: Boolean, initialVideoId: Long? = null) {
         adapter.setMultiSelectMode(enabled, initialVideoId)
         binding.cardMultiSelectBar.visibility = if (enabled) View.VISIBLE else View.GONE
-        binding.btnToggleMultiSelect.text = if (enabled) "取消" else "多选"
+        binding.btnToggleMultiSelect.text = getString(if (enabled) R.string.common_cancel else R.string.library_multi_select)
     }
 
     private fun attachSwipeGestures() {
@@ -161,12 +161,12 @@ class LibraryFragment : Fragment() {
                     val rect = RectF(itemView.left.toFloat(), itemView.top.toFloat(), itemView.left + dX, itemView.bottom.toFloat())
                     c.drawRoundRect(rect, radius, radius, rightPaint)
                     val pinned = item != null && VideoMetaStore.isPinned(requireContext(), item.id)
-                    val label = if (pinned) "取消置顶" else "置顶视频"
+                    val label = getString(if (pinned) R.string.library_swipe_unpin else R.string.library_swipe_pin)
                     c.drawText(label, itemView.left + 24f * resources.displayMetrics.density, itemView.top + itemView.height / 2f + 10f, textPaint)
                 } else if (dX < -12f) {
                     val rect = RectF(itemView.right + dX, itemView.top.toFloat(), itemView.right.toFloat(), itemView.bottom.toFloat())
                     c.drawRoundRect(rect, radius, radius, leftPaint)
-                    val label = "分享 / 重命名 / 删除"
+                    val label = getString(R.string.library_swipe_quick)
                     val tw = textPaint.measureText(label)
                     c.drawText(label, itemView.right - tw - 20f * resources.displayMetrics.density, itemView.top + itemView.height / 2f + 10f, textPaint)
                 }
@@ -202,11 +202,16 @@ class LibraryFragment : Fragment() {
                 if (_binding == null) return@withContext
                 allVideos = videos
                 val totalMb = videos.sumOf { it.sizeBytes } / (1024.0 * 1024.0)
-                binding.tvLibrarySummary.text = "共 ${videos.size} 个视频 · 占用 ${"%.1f".format(totalMb)} MB · 位置 ${GallerySaver.getCurrentRelativeDir(ctx)}"
+                binding.tvLibrarySummary.text = getString(
+                    R.string.library_summary,
+                    videos.size,
+                    "%.1f".format(totalMb),
+                    GallerySaver.getCurrentRelativeDir(ctx)
+                )
 
                 if (rawFiles.isNotEmpty()) {
                     binding.btnManageRawVideos.visibility = View.VISIBLE
-                    binding.btnManageRawVideos.text = "管理 ${rawFiles.size} 个未合成的方案 A 无声原片"
+                    binding.btnManageRawVideos.text = getString(R.string.library_raw_entry_count, rawFiles.size)
                 } else {
                     binding.btnManageRawVideos.visibility = View.GONE
                 }
@@ -260,7 +265,13 @@ class LibraryFragment : Fragment() {
     }
 
     private fun showQuickSwipeActionDialog(item: SavedVideoItem) {
-        val options = arrayOf("分享视频", "重命名", "管理标签", "查看本地路径与详情", "删除视频")
+        val options = arrayOf(
+            getString(R.string.library_action_share),
+            getString(R.string.library_action_rename),
+            getString(R.string.library_action_tags),
+            getString(R.string.library_action_details),
+            getString(R.string.library_action_delete)
+        )
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(item.displayName)
             .setItems(options) { _, which ->
@@ -272,7 +283,7 @@ class LibraryFragment : Fragment() {
                     4 -> promptDeleteVideo(item)
                 }
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
     }
 
@@ -297,17 +308,17 @@ class LibraryFragment : Fragment() {
         container.addView(header)
 
         val actions = listOf(
-            (if (pinned) "📌 取消置顶" else "📌 置顶该视频") to {
+            getString(if (pinned) R.string.library_action_unpin else R.string.library_action_pin) to {
                 val nowPinned = VideoMetaStore.togglePin(ctx, item.id)
-                toast(if (nowPinned) "已置顶" else "已取消置顶")
+                toast(getString(if (nowPinned) R.string.library_pinned_badge else R.string.library_swipe_unpin))
                 applyFilter()
             },
-            "🏷 管理视频标签（查看 / 打标）" to { showManageTagsDialog(item) },
-            "ℹ️ 查看本地路径与详细信息" to { showVideoDetailsDialog(item) },
-            "✏️ 重命名视频" to { promptRenameVideo(item) },
-            "📤 分享视频" to { shareVideo(item) },
-            "☑️ 进入多选模式" to { setMultiSelect(true, item.id) },
-            "🗑️ 删除视频" to { promptDeleteVideo(item) }
+            getString(R.string.library_action_tags) to { showManageTagsDialog(item) },
+            getString(R.string.library_action_details) to { showVideoDetailsDialog(item) },
+            getString(R.string.library_action_rename) to { promptRenameVideo(item) },
+            getString(R.string.library_action_share) to { shareVideo(item) },
+            getString(R.string.library_action_multiselect) to { setMultiSelect(true, item.id) },
+            getString(R.string.library_action_delete) to { promptDeleteVideo(item) }
         )
 
         for ((label, action) in actions) {
@@ -348,14 +359,14 @@ class LibraryFragment : Fragment() {
         }
 
         MaterialAlertDialogBuilder(ctx)
-            .setTitle("视频详细信息")
+            .setTitle(getString(R.string.library_details_title))
             .setMessage(detail)
-            .setPositiveButton("复制本地路径") { _, _ ->
+            .setPositiveButton(getString(R.string.library_copy_path)) { _, _ ->
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("video_path", localPath))
-                toast("已复制本地路径")
+                toast(getString(R.string.library_copy_path))
             }
-            .setNegativeButton("关闭", null)
+            .setNegativeButton(getString(R.string.common_close), null)
             .show()
     }
 

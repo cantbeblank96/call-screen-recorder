@@ -77,10 +77,10 @@ class RecordFragment : Fragment() {
             binding.cardShizukuBanner.visibility = View.GONE
             val compat = PlanACompatibilityChecker.check(ctx)
             if (compat.level == PlanACompatLevel.SUPPORTED_WECHAT) {
-                binding.chipHealthStatus.text = "方案 A 就绪"
+                binding.chipHealthStatus.text = getString(R.string.record_chip_plan_a_ready)
                 binding.cardPlanAWarningBanner.visibility = View.GONE
             } else {
-                binding.chipHealthStatus.text = "⚠️ 方案 A 受限"
+                binding.chipHealthStatus.text = getString(R.string.record_chip_plan_a_limited)
                 binding.cardPlanAWarningBanner.visibility = View.VISIBLE
                 binding.tvPlanAWarningTitle.text = compat.title
                 binding.tvPlanAWarningDetail.text = compat.detail
@@ -92,25 +92,25 @@ class RecordFragment : Fragment() {
         binding.tvEngineBadge.text = getString(R.string.record_engine_b)
         when (ShizukuInstaller.getStage(ctx)) {
             ShizukuSetupStage.NOT_INSTALLED -> {
-                binding.chipHealthStatus.text = "待安装 Shizuku"
+                binding.chipHealthStatus.text = getString(R.string.record_chip_shizuku_not_installed)
                 binding.cardShizukuBanner.visibility = View.VISIBLE
-                binding.tvShizukuBannerMsg.text = "步骤 1/3：尚未安装辅助组件 Shizuku（已内置官方离线包，一键安装无需翻墙）"
-                binding.btnShizukuBannerAction.text = "① 一键安装 Shizuku"
+                binding.tvShizukuBannerMsg.text = getString(R.string.record_banner_step1_msg)
+                binding.btnShizukuBannerAction.text = getString(R.string.record_banner_step1_btn)
             }
             ShizukuSetupStage.INSTALLED_NOT_RUNNING -> {
-                binding.chipHealthStatus.text = "待启动服务"
+                binding.chipHealthStatus.text = getString(R.string.record_chip_shizuku_not_running)
                 binding.cardShizukuBanner.visibility = View.VISIBLE
-                binding.tvShizukuBannerMsg.text = "步骤 2/3：已安装 Shizuku，但服务未运行，请打开 Shizuku 激活一次"
-                binding.btnShizukuBannerAction.text = "② 打开 Shizuku 激活"
+                binding.tvShizukuBannerMsg.text = getString(R.string.record_banner_step2_msg)
+                binding.btnShizukuBannerAction.text = getString(R.string.record_banner_step2_btn)
             }
             ShizukuSetupStage.RUNNING_NOT_AUTHORIZED -> {
-                binding.chipHealthStatus.text = "待授权"
+                binding.chipHealthStatus.text = getString(R.string.record_chip_shizuku_not_auth)
                 binding.cardShizukuBanner.visibility = View.VISIBLE
-                binding.tvShizukuBannerMsg.text = "步骤 3/3：Shizuku 服务已运行，点击下方按钮一键授权本 App"
-                binding.btnShizukuBannerAction.text = "③ 一键授权 Shizuku"
+                binding.tvShizukuBannerMsg.text = getString(R.string.record_banner_step3_msg)
+                binding.btnShizukuBannerAction.text = getString(R.string.record_banner_step3_btn)
             }
             ShizukuSetupStage.READY -> {
-                binding.chipHealthStatus.text = "✅ Shizuku 就绪"
+                binding.chipHealthStatus.text = getString(R.string.record_chip_shizuku_ready)
                 binding.cardShizukuBanner.visibility = View.GONE
             }
         }
@@ -136,7 +136,7 @@ class RecordFragment : Fragment() {
             binding.chipGroupScope.check(checkScopeId)
         }
 
-        binding.tvReplayWindowLabel.text = "回溯缓存时长：最近 $mins 分钟（设置页可微调 1~30 分钟）"
+        binding.tvReplayWindowLabel.text = getString(R.string.record_replay_window_label, mins)
         val chipId = when (mins) {
             3 -> R.id.chipMin3
             5 -> R.id.chipMin5
@@ -174,17 +174,17 @@ class RecordFragment : Fragment() {
         val mins = AppSettings.getReplayMinutes(requireContext())
         when (trigger) {
             TriggerMode.MANUAL -> {
-                binding.tvTriggerDesc.text = "手动模式：点击上方“开始录屏”立即录制，点“停止”后保存到录像库。"
+                binding.tvTriggerDesc.text = getString(R.string.record_desc_manual)
                 binding.layoutAutoScopeRow.visibility = View.GONE
                 binding.layoutReplayWindowRow.visibility = View.GONE
             }
             TriggerMode.AUTO_FULL -> {
-                binding.tvTriggerDesc.text = "自动全量：开启监听后，检测到通话接通自动开始录屏录音，挂断自动保存到录像库。"
+                binding.tvTriggerDesc.text = getString(R.string.record_desc_auto)
                 binding.layoutAutoScopeRow.visibility = View.VISIBLE
                 binding.layoutReplayWindowRow.visibility = View.GONE
             }
             TriggerMode.REPLAY_BUFFER -> {
-                binding.tvTriggerDesc.text = "回溯录制（强烈推荐）：通话接通后静默循环缓存最近 $mins 分钟；讲到重点时点悬浮球「保存」，保留前 $mins 分钟并继续录完；若全程未点保存，挂断时将弹窗让你确认保存或丢弃，防止误丢重要对话。"
+                binding.tvTriggerDesc.text = getString(R.string.record_desc_replay, mins)
                 binding.layoutAutoScopeRow.visibility = View.VISIBLE
                 binding.layoutReplayWindowRow.visibility = View.VISIBLE
             }
@@ -236,7 +236,7 @@ class RecordFragment : Fragment() {
                 else -> return@setOnCheckedStateChangeListener
             }
             AppSettings.setReplayMinutes(requireContext(), mins)
-            binding.tvReplayWindowLabel.text = "回溯缓存时长：最近 $mins 分钟（设置页可微调 1~30 分钟）"
+            binding.tvReplayWindowLabel.text = getString(R.string.record_replay_window_label, mins)
             updateTriggerSectionVisibility(AppSettings.getTriggerMode(requireContext()))
         }
 
@@ -336,7 +336,11 @@ class RecordFragment : Fragment() {
         val ctx = requireContext()
         val sec = state.elapsedSec
         binding.tvRecordTimer.text = String.format("%02d:%02d", sec / 60, sec % 60)
-        binding.tvStatus.text = state.statusMessage
+        binding.tvStatus.text = if (!state.isRecording && !state.isMonitoring && state.statusMessage == "就绪") {
+            getString(R.string.record_ready)
+        } else {
+            state.statusMessage
+        }
 
         val selectedTrigger = AppSettings.getTriggerMode(ctx)
         val lockTriggerSwitch = state.isRecording || state.isMonitoring
@@ -347,7 +351,7 @@ class RecordFragment : Fragment() {
         when {
             state.isRecording -> {
                 binding.btnPrimaryAction.text = if (state.isReplayBuffering && !state.isReplayCommitted) {
-                    "停止并放弃本次回溯"
+                    getString(R.string.record_stop_discard_replay)
                 } else {
                     getString(R.string.record_stop)
                 }
@@ -360,8 +364,8 @@ class RecordFragment : Fragment() {
             else -> {
                 binding.btnPrimaryAction.text = when (selectedTrigger) {
                     TriggerMode.MANUAL -> getString(R.string.record_start)
-                    TriggerMode.AUTO_FULL -> "开启通话自动录屏监听"
-                    TriggerMode.REPLAY_BUFFER -> "开启回溯录制监听（${AppSettings.getReplayMinutes(ctx)}分钟）"
+                    TriggerMode.AUTO_FULL -> getString(R.string.record_start_auto_monitor)
+                    TriggerMode.REPLAY_BUFFER -> getString(R.string.record_start_replay_monitor, AppSettings.getReplayMinutes(ctx))
                 }
                 binding.btnStopMonitor.visibility = View.GONE
             }
@@ -370,7 +374,7 @@ class RecordFragment : Fragment() {
         val showCommitBtn = state.isRecording && state.isReplayBuffering && !state.isReplayCommitted
         binding.btnCommitReplay.visibility = if (showCommitBtn) View.VISIBLE else View.GONE
         if (showCommitBtn) {
-            binding.btnCommitReplay.text = "锁定保存（含前 ${state.replayWindowMinutes} 分钟并继续录制）"
+            binding.btnCommitReplay.text = getString(R.string.record_commit_replay_btn, state.replayWindowMinutes)
         }
 
         val showPauseBtn = state.isRecording && (!state.isReplayBuffering || state.isReplayCommitted)
@@ -390,7 +394,7 @@ class RecordFragment : Fragment() {
         val pending = state.pendingRawVideo
         if (pending != null && File(pending.filePath).exists()) {
             binding.cardPendingRaw.visibility = View.VISIBLE
-            binding.tvPendingRawInfo.text = "方案 A 待合成原片：${pending.fileName}（${pending.durationMs / 1000}秒）"
+            binding.tvPendingRawInfo.text = getString(R.string.record_raw_pending_info, pending.fileName, pending.durationMs / 1000)
             binding.btnRetryAutoMux.isEnabled = !state.isMuxing
             binding.btnPickSystemAudio.isEnabled = !state.isMuxing
             binding.btnPickManualFile.isEnabled = !state.isMuxing

@@ -13,6 +13,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.ActivitySponsorBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +72,7 @@ class SponsorActivity : AppCompatActivity() {
         val totalFen = status.totalAmountFen
         val nextFen = SponsorManager.nextMilestoneFen(totalFen)
 
-        binding.tvCumulativeTotal.text = "已累计赞助 ${SponsorManager.formatYuan(totalFen)}"
+        binding.tvCumulativeTotal.text = getString(R.string.sponsor_cumulative_total, SponsorManager.formatYuan(totalFen))
 
         if (totalFen >= SponsorManager.LIFETIME_THRESHOLD_FEN) {
             binding.tvHonorSubtitle.text =
@@ -105,10 +106,19 @@ class SponsorActivity : AppCompatActivity() {
         renderBadgeWall(totalFen)
     }
 
+    private fun localizedBadgeTitle(level: Int): String = when (level) {
+        0 -> getString(R.string.badge_title_0)
+        1 -> getString(R.string.badge_title_1)
+        2 -> getString(R.string.badge_title_2)
+        3 -> getString(R.string.badge_title_3)
+        4 -> getString(R.string.badge_title_4)
+        else -> getString(R.string.badge_title_5)
+    }
+
     private fun renderBadgeWall(totalFen: Long) {
         val badges = SponsorManager.MILESTONE_BADGES
         val unlockedCount = badges.count { totalFen >= it.requiredFen }
-        binding.tvBadgeCountSummary.text = "已点亮 $unlockedCount / ${badges.size}"
+        binding.tvBadgeCountSummary.text = getString(R.string.sponsor_badge_count, unlockedCount, badges.size)
 
         val container = binding.containerBadgeWall
         container.removeAllViews()
@@ -173,14 +183,18 @@ class SponsorActivity : AppCompatActivity() {
                     textSize = 22f
                 }
                 val tvTitle = TextView(this).apply {
-                    text = badge.title
+                    text = localizedBadgeTitle(badge.level)
                     textSize = 12f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setPadding(0, dp(4), 0, 0)
                     maxLines = 1
                 }
                 val tvSub = TextView(this).apply {
-                    text = if (unlocked) "✨ 点我重温" else "满 ${SponsorManager.formatYuan(badge.requiredFen)}"
+                    text = if (unlocked) {
+                        getString(R.string.sponsor_badge_replay)
+                    } else {
+                        getString(R.string.sponsor_badge_locked, SponsorManager.formatYuan(badge.requiredFen))
+                    }
                     textSize = 10.5f
                     if (unlocked) setTextColor(0xFF059669.toInt())
                     setPadding(0, dp(2), 0, 0)
@@ -370,25 +384,24 @@ class SponsorActivity : AppCompatActivity() {
     private fun loadLeaderboard() {
         val serverUrl = SponsorManager.getServerBaseUrl(this)
         if (serverUrl.isEmpty()) {
-            binding.tvSupporterCountBadge.text = "待连接后端"
+            binding.tvSupporterCountBadge.text = getString(R.string.sponsor_leaderboard_pending)
             binding.tvLeaderboardHint.visibility = View.VISIBLE
-            binding.tvLeaderboardHint.text =
-                "暂未配置个人后端服务器地址（在「设置 → 服务器地址」填入你的服务端地址后，此处将实时展示总赞助人数与大佬排行榜）。"
+            binding.tvLeaderboardHint.text = getString(R.string.sponsor_leaderboard_no_server)
             binding.containerLeaderboardRows.removeAllViews()
             return
         }
 
         binding.tvLeaderboardHint.visibility = View.VISIBLE
-        binding.tvLeaderboardHint.text = "正在加载实时排行榜…"
+        binding.tvLeaderboardHint.text = getString(R.string.sponsor_leaderboard_loading)
         lifecycleScope.launch(Dispatchers.IO) {
             val res = SponsorManager.fetchLeaderboard(applicationContext, limit = 20)
             withContext(Dispatchers.Main) {
                 res.onSuccess { data ->
-                    binding.tvSupporterCountBadge.text = "已有 ${data.totalSupporters} 人赞助"
+                    binding.tvSupporterCountBadge.text = getString(R.string.sponsor_leaderboard_badge_count, data.totalSupporters)
                     binding.containerLeaderboardRows.removeAllViews()
                     if (data.leaderboard.isEmpty()) {
                         binding.tvLeaderboardHint.visibility = View.VISIBLE
-                        binding.tvLeaderboardHint.text = "还没有朋友上榜，快来成为第 1 位开源支持者吧！"
+                        binding.tvLeaderboardHint.text = getString(R.string.sponsor_leaderboard_empty)
                     } else {
                         binding.tvLeaderboardHint.visibility = View.GONE
                         data.leaderboard.forEach { entry ->
@@ -396,9 +409,9 @@ class SponsorActivity : AppCompatActivity() {
                         }
                     }
                 }.onFailure { err ->
-                    binding.tvSupporterCountBadge.text = "离线模式"
+                    binding.tvSupporterCountBadge.text = getString(R.string.sponsor_leaderboard_offline)
                     binding.tvLeaderboardHint.visibility = View.VISIBLE
-                    binding.tvLeaderboardHint.text = "暂未获取到榜单（${err.message ?: "网络不可用"}）"
+                    binding.tvLeaderboardHint.text = err.message ?: getString(R.string.sponsor_leaderboard_offline)
                     binding.containerLeaderboardRows.removeAllViews()
                 }
             }

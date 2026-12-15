@@ -3,6 +3,7 @@ package com.callrecorder.screen.mux
 import android.content.Context
 import android.os.Build
 import android.os.Environment
+import com.callrecorder.screen.R
 import java.io.File
 
 enum class PlanACompatLevel {
@@ -38,8 +39,8 @@ object PlanACompatibilityChecker {
         if (appRecDirs.any { it.exists() && it.isDirectory }) {
             return PlanACompatReport(
                 level = PlanACompatLevel.SUPPORTED_WECHAT,
-                title = "✅ 检测到系统应用通话录音目录",
-                detail = "当前机型支持第三方应用通话录音，可在系统设置中开启“微信通话自动录音”后配合方案 A 自动合成。"
+                title = context.getString(R.string.plana_supported_dir_title),
+                detail = context.getString(R.string.plana_supported_dir_detail)
             )
         }
 
@@ -55,8 +56,8 @@ object PlanACompatibilityChecker {
                 } else {
                     PlanACompatReport(
                         level = PlanACompatLevel.CELLULAR_ONLY,
-                        title = "⚠️ 当前机型方案 A 不可用于微信语音",
-                        detail = "检测到设备为 ${Build.MANUFACTURER} ${Build.MODEL}（Android ${Build.VERSION.RELEASE} / API $api），系统自带录音仅支持普通手机号电话，不支持微信语音自动录音。\n建议直接使用「方案 B · Shizuku 实时双录」；方案 A 仅可用于普通电话或手动选择已有录音合成。"
+                        title = context.getString(R.string.plana_honor_old_title),
+                        detail = context.getString(R.string.plana_honor_old_detail, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.RELEASE, api)
                     )
                 }
             }
@@ -101,8 +102,8 @@ object PlanACompatibilityChecker {
                 } else {
                     PlanACompatReport(
                         level = PlanACompatLevel.UNSUPPORTED,
-                        title = "❌ 当前机型未检测到系统通话录音，方案 A 不可用",
-                        detail = "${Build.MANUFACTURER} ${Build.MODEL}（Android ${Build.VERSION.RELEASE}）未发现系统通话录音目录，请直接使用「方案 B · Shizuku 实时双录」。"
+                        title = context.getString(R.string.plana_unsupported_title),
+                        detail = context.getString(R.string.plana_unsupported_detail, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.RELEASE)
                     )
                 }
             }

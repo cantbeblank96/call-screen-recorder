@@ -54,6 +54,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var meFragment: MeFragment
     private lateinit var settingsFragment: SettingsFragment
     private lateinit var activeFragment: Fragment
+    private var activeTabId: Int = R.id.nav_record
+
+    companion object {
+        private const val KEY_ACTIVE_TAB_ID = "key_active_tab_id"
+    }
 
     private var pendingProjectionAction: String = ScreenCaptureService.ACTION_START_MANUAL
     private var pendingTriggerMode: TriggerMode = TriggerMode.MANUAL
@@ -151,6 +156,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_ACTIVE_TAB_ID, activeTabId)
+    }
+
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
         Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
@@ -159,6 +169,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupNavigation(savedInstanceState: Bundle?) {
+        activeTabId = savedInstanceState?.getInt(KEY_ACTIVE_TAB_ID, R.id.nav_record) ?: R.id.nav_record
+
         if (savedInstanceState == null) {
             recordFragment = RecordFragment()
             libraryFragment = LibraryFragment()
@@ -184,8 +196,7 @@ class MainActivity : AppCompatActivity() {
             if (!meFragment.isAdded) tx.add(R.id.fragmentContainer, meFragment, "me")
             if (!settingsFragment.isAdded) tx.add(R.id.fragmentContainer, settingsFragment, "settings")
 
-            val selectedId = binding.bottomNav.selectedItemId
-            activeFragment = when (selectedId) {
+            activeFragment = when (activeTabId) {
                 R.id.nav_library -> libraryFragment
                 R.id.nav_me -> meFragment
                 R.id.nav_settings -> settingsFragment
@@ -198,6 +209,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.bottomNav.setOnItemSelectedListener { item ->
+            activeTabId = item.itemId
             val target: Fragment = when (item.itemId) {
                 R.id.nav_library -> {
                     if (libraryFragment.isAdded) libraryFragment.loadVideos()
@@ -224,6 +236,9 @@ class MainActivity : AppCompatActivity() {
                 activeFragment = target
             }
             true
+        }
+        if (binding.bottomNav.selectedItemId != activeTabId) {
+            binding.bottomNav.selectedItemId = activeTabId
         }
     }
 

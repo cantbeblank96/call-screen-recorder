@@ -16,6 +16,9 @@
     <string name="common_close">Close</string>
     <string name="common_expand">Expand ▾</string>
     <string name="common_collapse">Collapse ▴</string>
+    <string name="common_add">Add</string>
+    <string name="common_confirm_delete">Delete</string>
+    <string name="common_default_nickname">Kind Supporter</string>
 
     <!-- Record Tab -->
     <string name="record_engine_b">Plan B · Shizuku Real-Time</string>
@@ -24,15 +27,35 @@
     <string name="record_ready">Ready</string>
     <string name="record_start">Start Recording</string>
     <string name="record_stop">Stop Recording</string>
+    <string name="record_stop_discard_replay">Stop &amp; Discard Replay Buffer</string>
+    <string name="record_start_auto_monitor">Start Auto Call Monitor</string>
+    <string name="record_start_replay_monitor">Start Replay Buffer Monitor (%1$d min)</string>
+    <string name="record_commit_replay_btn">Lock &amp; Save (Include Last %1$d min)</string>
     <string name="record_pause">⏸ Pause</string>
     <string name="record_resume">▶ Resume</string>
     <string name="record_stop_monitor">Stop Auto Monitor</string>
     <string name="record_open_guide">Device Guide</string>
     <string name="record_switch_plan_b">Switch to Plan B (Recommended)</string>
+    <string name="record_chip_plan_a_ready">Plan A Ready</string>
+    <string name="record_chip_plan_a_limited">⚠️ Plan A Limited</string>
+    <string name="record_chip_shizuku_not_installed">Install Shizuku</string>
+    <string name="record_chip_shizuku_not_running">Shizuku Stopped</string>
+    <string name="record_chip_shizuku_not_auth">Authorize Shizuku</string>
+    <string name="record_chip_shizuku_ready">✅ Shizuku Ready</string>
+    <string name="record_banner_step1_msg">Step 1/3: Shizuku is not installed yet (bundled offline installer included).</string>
+    <string name="record_banner_step1_btn">① Install Shizuku</string>
+    <string name="record_banner_step2_msg">Step 2/3: Shizuku is installed but not running. Open Shizuku to activate it.</string>
+    <string name="record_banner_step2_btn">② Open &amp; Activate Shizuku</string>
+    <string name="record_banner_step3_msg">Step 3/3: Shizuku is running. Tap below to grant permission to this app.</string>
+    <string name="record_banner_step3_btn">③ Authorize Shizuku</string>
     <string name="record_trigger_section">Trigger Mode</string>
     <string name="record_trigger_manual">Manual</string>
     <string name="record_trigger_auto">Auto Full</string>
     <string name="record_trigger_replay">Replay Buffer</string>
+    <string name="record_desc_manual">Manual: Tap Start Recording above to begin immediately, and Stop to save to Library.</string>
+    <string name="record_desc_auto">Auto Full: Automatically starts recording when a call connects and saves when it ends.</string>
+    <string name="record_desc_replay">Replay Buffer (Recommended): Silently buffers the last %1$d min during calls. Tap Save on the pill to keep it and keep recording; if forgotten, a prompt appears after hangup.</string>
+    <string name="record_replay_window_label">Replay buffer window: Last %1$d min (fine-tune 1–30 min in Settings)</string>
     <string name="record_scope_label">Monitor scope:</string>
     <string name="record_scope_wechat">WeChat Only</string>
     <string name="record_scope_any">Any VoIP Call</string>
@@ -45,6 +68,7 @@
     <string name="record_switch_include_floating">Include floating pill in recorded video</string>
     <string name="record_floating_hint_excluded">✨ Hidden in video: Visible &amp; interactive on screen, omitted cleanly from video (requires Shizuku, no black box).</string>
     <string name="record_floating_hint_included">Current: The floating pill will be captured inside the video.</string>
+    <string name="record_raw_pending_info">Plan A Pending Raw Video: %1$s (%2$ds)</string>
     <string name="record_raw_auto_mux">Auto Match &amp; Mux</string>
     <string name="record_raw_pick_sys">Pick OEM Audio</string>
     <string name="record_raw_pick_manual">Pick Audio File</string>
@@ -53,6 +77,8 @@
     <!-- Library Tab -->
     <string name="library_title">Video Library</string>
     <string name="library_loading">Loading recordings…</string>
+    <string name="library_summary">%1$d videos · %2$s MB · %3$s</string>
+    <string name="library_selected_count">%1$d selected</string>
     <string name="library_multi_select">Select</string>
     <string name="library_refresh">Refresh</string>
     <string name="library_select_all">All</string>
@@ -66,26 +92,57 @@
     <string name="library_filter_merged">Plan A Mux</string>
     <string name="library_gesture_hint">Tap to expand actions · Swipe right to pin · Swipe left for menu · Long-press for all</string>
     <string name="library_raw_entry">View Unmerged Plan A Raw Videos</string>
+    <string name="library_raw_entry_count">Manage %1$d unmerged Plan A raw videos</string>
     <string name="library_empty">No recordings yet\nFinished recordings appear here &amp; in Gallery automatically</string>
     <string name="library_btn_play">Play</string>
     <string name="library_btn_share">Share</string>
     <string name="library_btn_tags">Tags</string>
     <string name="library_btn_more">More</string>
     <string name="library_pinned_badge">Pinned</string>
+    <string name="library_tag_replay">Replay Buffer</string>
+    <string name="library_tag_auto">Auto Call Rec</string>
+    <string name="library_tag_merged">Plan A Muxed</string>
+    <string name="library_tag_raw">Silent Screen</string>
+    <string name="library_tag_shizuku">Plan B · Shizuku</string>
+    <string name="library_swipe_pin">Pin Video</string>
+    <string name="library_swipe_unpin">Unpin</string>
+    <string name="library_swipe_quick">Share / Rename / Delete</string>
+    <string name="library_action_pin">📌 Pin Video</string>
+    <string name="library_action_unpin">📌 Unpin Video</string>
+    <string name="library_action_tags">🏷 Manage Tags</string>
+    <string name="library_action_details">ℹ️ View Local Path &amp; Details</string>
+    <string name="library_action_rename">✏️ Rename Video</string>
+    <string name="library_action_share">📤 Share Video</string>
+    <string name="library_action_multiselect">☑️ Multi-Select Mode</string>
+    <string name="library_action_delete">🗑️ Delete Video</string>
+    <string name="library_details_title">Video Details</string>
+    <string name="library_copy_path">Copy Path</string>
+    <string name="library_rename_title">Rename Video</string>
 
     <!-- Me Tab -->
     <string name="me_title">Me</string>
     <string name="me_account_subtitle">Anonymous Local Identity (No Phone · No Login)</string>
+    <string name="me_honor_summary">%1$s · Total %2$s · Badges %3$d/%4$d</string>
     <string name="me_edit_nickname">Nickname</string>
     <string name="me_copy_device_id">Copy ID</string>
     <string name="me_sponsor_card_title">Support Open Source &amp; Sponsorship</string>
+    <string name="me_sponsor_active_status">✅ Thank you! Ad-free active (%1$s · Total %2$s)</string>
+    <string name="me_sponsor_free_status">Monthly splash: %1$d / %2$d · Cumulative ¥10 unlocks Lifetime.\n%3$s</string>
+    <string name="me_sponsor_forever">Lifetime</string>
+    <string name="me_sponsor_until">Valid until %1$s</string>
+    <string name="me_server_not_configured">Backend not configured (fully offline &amp; silent)</string>
+    <string name="me_server_connected">Backend: %1$s</string>
     <string name="me_sponsor_center_btn">🍬 Open Sponsor Center · Badges &amp; Leaderboard</string>
     <string name="me_history_btn">History</string>
     <string name="me_preview_splash_btn">Preview Splash</string>
-    <string name="me_server_url_btn">Backend Server URL</string>
+    <string name="me_server_url_btn">Server URL</string>
     <string name="me_about_card_title">Device &amp; Open-Source Promise</string>
     <string name="me_free_promise">100% free and open-source core features. Zero paywalls, zero third-party ad SDKs — voluntary sponsorship only.</string>
     <string name="me_open_device_guide">Per-Device Setup Guide</string>
+    <string name="me_dialog_server_title">Personal Sponsor Backend URL</string>
+    <string name="me_dialog_server_msg">Enter your self-hosted server/ HTTPS URL (leave blank to stay 100% offline &amp; silent):</string>
+    <string name="me_dialog_nick_title">Set Display Nickname</string>
+    <string name="me_dialog_nick_msg">No login required. Your nickname is shown only locally and optionally on the Supporter Leaderboard:</string>
 
     <!-- Settings Tab -->
     <string name="settings_title">Settings</string>
@@ -95,9 +152,24 @@
     <string name="settings_mode_a">Plan A · Call Mux</string>
     <string name="settings_save_location">Save Location</string>
     <string name="settings_change_location">Change</string>
+    <string name="settings_replay_slider">Max replay buffer window: %1$d min</string>
+    <string name="settings_gain_slider">Audio recording gain: %1$sx</string>
+    <string name="settings_audio_summary">Audio source: %1$s\n%2$s</string>
     <string name="settings_sec_advanced">Advanced Engine Settings</string>
     <string name="settings_adv_plan_b_title">Plan B (Shizuku) Advanced</string>
     <string name="settings_adv_plan_a_title">Plan A (OEM Mux) Advanced</string>
+    <string name="settings_shizuku_short_not_installed">Not Installed</string>
+    <string name="settings_shizuku_short_not_running">Stopped</string>
+    <string name="settings_shizuku_short_not_auth">Unauthorized</string>
+    <string name="settings_shizuku_short_ready">✅ Ready</string>
+    <string name="settings_shizuku_status_not_installed">Status: Shizuku not installed (tap below for offline installer)</string>
+    <string name="settings_shizuku_status_not_running">Status: Shizuku installed, service not running</string>
+    <string name="settings_shizuku_status_not_auth">Status: Shizuku running, awaiting authorization</string>
+    <string name="settings_shizuku_status_ready">✅ Authorized (UID %1$d)</string>
+    <string name="settings_shizuku_btn_install">① Install</string>
+    <string name="settings_shizuku_btn_activate">② Activate</string>
+    <string name="settings_shizuku_btn_auth">③ Authorize</string>
+    <string name="settings_shizuku_btn_ok">Ready</string>
     <string name="settings_manage_shizuku">Manage Shizuku</string>
     <string name="settings_switch_audio_source">Audio Source</string>
     <string name="settings_grant_all_files">Grant Folder Access</string>
@@ -107,12 +179,18 @@
     <string name="settings_language_pick">Change</string>
     <string name="settings_guide_title">Per-Device Setup Guide</string>
     <string name="settings_guide_open">Open Guide</string>
+    <string name="settings_pick_quality_title">Video Resolution</string>
+    <string name="settings_pick_fps_title">Video Frame Rate</string>
+    <string name="settings_pick_audio_title">Plan B Audio Source</string>
+    <string name="settings_plan_a_no_all_files">Storage access: "All files access" not granted</string>
+    <string name="settings_plan_a_has_all_files">Folder access granted (%1$d+ local call recordings found):</string>
 
-    <!-- Sponsor Center -->
+    <!-- Sponsor Center & Splash -->
     <string name="sponsor_title">Support the Author</string>
     <string name="sponsor_preview_fx">Preview FX</string>
     <string name="sponsor_nickname">Nickname</string>
     <string name="sponsor_history">History</string>
+    <string name="sponsor_cumulative_total">Cumulative Total %1$s</string>
     <string name="sponsor_choose_tier">Choose a Treat (All Amounts Accumulate)</string>
     <string name="sponsor_candy_title">Buy a Candy</string>
     <string name="sponsor_candy_desc">3 months ad-free\nBalloon Candy Party</string>
@@ -124,8 +202,41 @@
     <string name="sponsor_redpacket_price">Any Amount</string>
     <string name="sponsor_redpacket_desc">¥20/40/80/160+ Tiers\nAurora/Meteor/Crown/Warp</string>
     <string name="sponsor_activate_btn">Have an Activation Code? Redeem / Accumulate</string>
+    <string name="sponsor_escalation_hint">✨ Bonus FX: Every 2× above ¥10 (¥10 → ¥20 → ¥40 → ¥80 → ¥160…) unlocks a richer pure-Canvas celebration animation with zero APK bloat!</string>
     <string name="sponsor_badge_wall_title">🏅 Milestone Badge Wall</string>
     <string name="sponsor_badge_wall_hint">Unlock badges as your cumulative total grows. Tap any unlocked badge to replay its animation!</string>
+    <string name="sponsor_badge_count">Unlocked %1$d / %2$d</string>
+    <string name="sponsor_badge_replay">✨ Tap to Replay</string>
+    <string name="sponsor_badge_locked">At %1$s</string>
     <string name="sponsor_leaderboard_title">🏆 Supporter Leaderboard</string>
+    <string name="sponsor_leaderboard_badge_count">%1$d Supporters</string>
+    <string name="sponsor_leaderboard_pending">Backend Unset</string>
+    <string name="sponsor_leaderboard_offline">Offline</string>
+    <string name="sponsor_leaderboard_no_server">Personal backend URL not configured yet (set it under Me → Server URL to view the live leaderboard).</string>
+    <string name="sponsor_leaderboard_loading">Loading live leaderboard…</string>
+    <string name="sponsor_leaderboard_empty">No supporters on the board yet — be the first!</string>
     <string name="sponsor_splash_open_center">Tiers &amp; Leaderboard</string>
+    <string name="sponsor_splash_close_preview">Close Preview</string>
+    <string name="sponsor_splash_continue">Continue</string>
+    <string name="sponsor_splash_continue_sec">Continue (%1$ds)</string>
+    <string name="sponsor_level_0">Kind Supporter</string>
+    <string name="sponsor_level_1">Lifetime Coffee Patron</string>
+    <string name="sponsor_level_2">Starlight Patron</string>
+    <string name="sponsor_level_3">Meteor Legend</string>
+    <string name="sponsor_level_4">Crown Supernova</string>
+    <string name="sponsor_level_5">Cosmic Legend</string>
+    <string name="badge_title_0">Sweet Start</string>
+    <string name="badge_title_1">Eternal Coffee</string>
+    <string name="badge_title_2">Starlight</string>
+    <string name="badge_title_3">Blazing Meteor</string>
+    <string name="badge_title_4">Crown Nova</string>
+    <string name="badge_title_5">Cosmic Legend</string>
+
+    <!-- Plan A Compatibility -->
+    <string name="plana_supported_dir_title">✅ System App Call Recording Folder Found</string>
+    <string name="plana_supported_dir_detail">Your device supports OEM app call recording. Enable WeChat auto call recording in system settings to auto-mux with Plan A.</string>
+    <string name="plana_honor_old_title">⚠️ Plan A Not Supported for WeChat Calls on This Phone</string>
+    <string name="plana_honor_old_detail">Detected %1$s (Android %2$s / API %3$d). Built-in call recorder only records cellular calls, not WeChat VoIP. Please use Plan B (Shizuku Real-Time).</string>
+    <string name="plana_unsupported_title">❌ No OEM Call Recorder Detected (Plan A Unavailable)</string>
+    <string name="plana_unsupported_detail">%1$s (Android %2$s) has no OEM call recording folder. Please use Plan B (Shizuku Real-Time).</string>
 </resources>

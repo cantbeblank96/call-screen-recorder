@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.ItemVideoCardBinding
 import com.callrecorder.screen.recorder.SavedVideoItem
 import com.callrecorder.screen.recorder.VideoMetaStore
@@ -108,11 +109,11 @@ class VideoLibraryAdapter(
             b.tvPinnedBadge.visibility = if (pinned) View.VISIBLE else View.GONE
 
             b.tvModeTag.text = when {
-                item.displayName.contains("Replay", ignoreCase = true) -> "回溯录制"
-                item.displayName.contains("Auto", ignoreCase = true) -> "通话自动录制"
-                item.displayName.contains("Merged", ignoreCase = true) -> "方案 A 音画合成"
-                item.displayName.contains("RawScreen", ignoreCase = true) -> "无声录屏"
-                else -> "方案 B · Shizuku 实时"
+                item.displayName.contains("Replay", ignoreCase = true) -> context.getString(R.string.library_tag_replay)
+                item.displayName.contains("Auto", ignoreCase = true) -> context.getString(R.string.library_tag_auto)
+                item.displayName.contains("Merged", ignoreCase = true) -> context.getString(R.string.library_tag_merged)
+                item.displayName.contains("RawScreen", ignoreCase = true) -> context.getString(R.string.library_tag_raw)
+                else -> context.getString(R.string.library_tag_shizuku)
             }
 
             if (tags.isNotEmpty()) {

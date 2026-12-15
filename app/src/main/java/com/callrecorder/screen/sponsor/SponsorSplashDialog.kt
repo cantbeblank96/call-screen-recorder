@@ -97,21 +97,21 @@ object SponsorSplashDialog {
 
         var timer: CountDownTimer? = null
         if (isPreview) {
-            btnContinue.text = "关闭预览"
+            btnContinue.text = context.getString(R.string.sponsor_splash_close_preview)
             btnContinue.isEnabled = true
             btnContinue.setOnClickListener { dialog.dismiss() }
         } else {
             btnContinue.isEnabled = false
-            btnContinue.text = "继续使用 (${card.countdownSec}s)"
+            btnContinue.text = context.getString(R.string.sponsor_splash_continue_sec, card.countdownSec)
             timer = object : CountDownTimer(card.countdownSec * 1000L, 1000L) {
                 override fun onTick(millisUntilFinished: Long) {
-                    val sec = ((millisUntilFinished + 999L) / 1000L).coerceAtLeast(1L)
-                    btnContinue.text = "继续使用 (${sec}s)"
+                    val sec = ((millisUntilFinished + 999L) / 1000L).coerceAtLeast(1L).toInt()
+                    btnContinue.text = context.getString(R.string.sponsor_splash_continue_sec, sec)
                 }
 
                 override fun onFinish() {
                     btnContinue.isEnabled = true
-                    btnContinue.text = "继续使用"
+                    btnContinue.text = context.getString(R.string.sponsor_splash_continue)
                     dialog.setCancelable(true)
                     btnContinue.setOnClickListener { dialog.dismiss() }
                 }
