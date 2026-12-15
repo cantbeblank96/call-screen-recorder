@@ -118,6 +118,7 @@ if "%DO_INSTALL%"=="1" (
     )
 )
 
+:CHECK_WIFI_IP
 echo.
 echo [步骤 4] 正在检测手机 Wi-Fi IP 并配置防拔线掉线模式...
 set "PHONE_IP="
@@ -125,9 +126,13 @@ for /f "tokens=2 delims= /" %%I in ('"%ADB%" shell "ip addr show wlan0 2>/dev/nu
     if not defined PHONE_IP set "PHONE_IP=%%I"
 )
 
+set "IS_HW_HONOR=0"
+echo "%BRAND%" | findstr /I "HUAWEI HONOR" >nul 2>&1
+if not errorlevel 1 set "IS_HW_HONOR=1"
+
 set "TARGET="
 if defined PHONE_IP (
-    echo   已检测到手机局域网 IP：%PHONE_IP%
+    echo   ✅ 已检测到手机局域网 IP：%PHONE_IP%
     "%ADB%" tcpip 5555 >nul 2>&1
     timeout /t 2 /nobreak >nul
     echo.
@@ -141,8 +146,24 @@ if defined PHONE_IP (
     timeout /t 2 /nobreak >nul
     set "TARGET=-s %PHONE_IP%:5555"
 ) else (
-    echo   [提示] 未检测到手机 Wi-Fi IP，将直接通过 USB 激活。
-    echo         （若是华为/荣耀手机，建议连接与电脑同一 Wi-Fi 后重试，可彻底防拔线停运。）
+    if "%IS_HW_HONOR%"=="1" (
+        echo.
+        echo ==================================================================
+        echo   ⚠️ 重要提醒：检测到你是华为/荣耀手机（%BRAND% %MODEL%），
+        echo      但手机当前尚未连接 Wi-Fi！
+        echo      如果直接用 USB 启动，拔掉数据线后 Shizuku 会立即停止运行！
+        echo ==================================================================
+        echo.
+        echo   请先在手机上连接与本电脑【同一个 Wi-Fi】，然后选择：
+        echo     [1] 我已连好 Wi-Fi，重新检测并走防拔线无线激活（强烈推荐）
+        echo     [2] 暂不连 Wi-Fi，仍直接用 USB 激活（拔线后会停止）
+        echo.
+        set "WIFI_CHOICE="
+        set /p "WIFI_CHOICE=请输入数字 (1 / 2) 并按回车: "
+        if "!WIFI_CHOICE!"=="1" goto CHECK_WIFI_IP
+    ) else (
+        echo   [提示] 未检测到手机 Wi-Fi IP，将直接通过 USB 激活。
+    )
 )
 
 echo.

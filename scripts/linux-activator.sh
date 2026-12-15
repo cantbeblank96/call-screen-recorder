@@ -97,32 +97,55 @@ start_shizuku_on_target() {
 }
 
 activate_wifi_cable_free() {
-    echo
-    echo "[检测] 正在获取手机 Wi-Fi 局域网 IP..."
-    local phone_ip
-    phone_ip="$("$ADB" shell "ip addr show wlan0 2>/dev/null | grep 'inet '" | awk '{print $2}' | cut -d/ -f1 | head -n 1 | tr -d '\r')"
+    local brand model phone_ip wifi_choice
+    brand="$("$ADB" shell getprop ro.product.manufacturer 2>/dev/null | tr -d '\r')"
+    model="$("$ADB" shell getprop ro.product.model 2>/dev/null | tr -d '\r')"
 
-    if [[ -n "$phone_ip" ]]; then
-        echo "已检测到手机局域网 IP：$phone_ip"
-        "$ADB" tcpip 5555
-        sleep 2
+    while true; do
         echo
-        echo "============================================================"
-        echo "  ★ 关键防拔线掉线步骤（华为/荣耀必做）："
-        echo "    请现在【拔掉手机的数据线】！"
-        echo "    拔掉数据线后，按回车键通过 Wi-Fi 无线启动 Shizuku..."
-        echo "============================================================"
-        pause_prompt "已拔掉数据线后，按回车键继续..."
+        echo "[检测] 正在获取手机 Wi-Fi 局域网 IP..."
+        phone_ip="$("$ADB" shell "ip addr show wlan0 2>/dev/null | grep 'inet '" | awk '{print $2}' | cut -d/ -f1 | head -n 1 | tr -d '\r')"
 
-        "$ADB" connect "${phone_ip}:5555"
-        sleep 1
-        start_shizuku_on_target -s "${phone_ip}:5555"
-        "$ADB" disconnect "${phone_ip}:5555" >/dev/null 2>&1 || true
-    else
-        echo "[提示] 未检测到手机 wlan0 Wi-Fi IP，将改用当前 USB 直接激活。"
-        echo "      （华为/荣耀用户建议连上与电脑相同的 Wi-Fi 后重试以防拔线停运）"
+        if [[ -n "$phone_ip" ]]; then
+            echo "✅ 已检测到手机局域网 IP：$phone_ip"
+            "$ADB" tcpip 5555
+            sleep 2
+            echo
+            echo "============================================================"
+            echo "  ★ 关键防拔线掉线步骤（华为/荣耀必做）："
+            echo "    请现在【拔掉手机的数据线】！"
+            echo "    拔掉数据线后，按回车键通过 Wi-Fi 无线启动 Shizuku..."
+            echo "============================================================"
+            pause_prompt "已拔掉数据线后，按回车键继续..."
+
+            "$ADB" connect "${phone_ip}:5555"
+            sleep 1
+            start_shizuku_on_target -s "${phone_ip}:5555"
+            "$ADB" disconnect "${phone_ip}:5555" >/dev/null 2>&1 || true
+            return 0
+        fi
+
+        if echo "$brand" | grep -qiE "huawei|honor"; then
+            echo
+            echo "============================================================"
+            echo "  ⚠️ 重要提醒：检测到你是华为/荣耀手机（${brand} ${model}），"
+            echo "     但手机当前尚未连接 Wi-Fi！"
+            echo "     如果直接用 USB 启动，拔掉数据线后 Shizuku 会立即停止运行！"
+            echo "============================================================"
+            echo "  请先让手机连接与本电脑【同一个 Wi-Fi】，然后选择："
+            echo "    [1] 我已连好 Wi-Fi，重新检测并走防拔线无线激活（强烈推荐）"
+            echo "    [2] 暂不连 Wi-Fi，仍直接用 USB 激活（拔线后会停止）"
+            read -r -p "请输入数字 [1/2] 后按回车: " wifi_choice
+            if [[ "$wifi_choice" == "1" ]]; then
+                continue
+            fi
+        else
+            echo "[提示] 未检测到手机 wlan0 Wi-Fi IP，将改用当前 USB 直接激活。"
+        fi
+
         start_shizuku_on_target
-    fi
+        return 0
+    done
 }
 
 while true; do
