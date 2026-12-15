@@ -334,6 +334,54 @@ def get_leaderboard(limit: int = Query(default=20, ge=1, le=100)) -> dict[str, A
         return query_leaderboard(conn, limit=limit)
 
 
+@app.get("/api/sponsor/history")
+def get_sponsor_history(device_hash: str = Query(..., min_length=8, max_length=128)) -> dict[str, Any]:
+    dh = device_hash.strip().lower()
+    with get_db() as conn:
+        sup = conn.execute(
+            "SELECT nickname, total_amount_fen, is_lifetime, expires_at FROM supporters WHERE device_hash = ?",
+            (dh,),
+        ).fetchone()
+        rows = conn.execute(
+            """
+            SELECT b.code, b.bound_at, c.tier, c.amount_fen, c.source
+            FROM device_bindings b
+            JOIN license_codes c ON b.code = c.code
+            WHERE b.device_hash = ?
+            ORDER BY b.bound_at ASC
+            """,
+            (dh,),
+        ).fetchall()
+
+        records = []
+        running_fen = 0
+        for r in rows:
+            fen = int(r["amount_fen"])
+            running_fen += fen
+            code_str = str(r["code"])
+            masked = f"{code_str[:4]}****{code_str[-4:]}" if len(code_str) >= 8 else code_str
+            records.append(
+                {
+                    "timestamp_sec": int(r["bound_at"]),
+                    "masked_code": masked,
+                    "tier": str(r["tier"]),
+                    "amount_fen": fen,
+                    "cumulative_after_fen": running_fen,
+                    "source": str(r["source"]),
+                }
+            )
+
+        total_fen = int(sup["total_amount_fen"]) if sup else running_fen
+        celeb_lvl = compute_celebration_level(total_fen)
+        return {
+            "total_amount_fen": total_fen,
+            "celebration_level": celeb_lvl,
+            "level_title": level_title(celeb_lvl),
+            "nickname": sup["nickname"] if sup else "热心朋友",
+            "records": list(reversed(records)),
+        }
+
+
 @app.post("/api/sponsor/nickname")
 def update_nickname(req: NicknameRequest) -> dict[str, Any]:
     device_hash = req.device_hash.strip().lower()

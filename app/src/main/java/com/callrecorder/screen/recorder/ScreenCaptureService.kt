@@ -20,6 +20,7 @@ import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import com.callrecorder.screen.IOverlayActionCallback
 import com.callrecorder.screen.MainActivity
 import com.callrecorder.screen.mux.Mp4Concatenator
 import com.callrecorder.screen.mux.PlanACoordinator
@@ -73,7 +74,29 @@ class ScreenCaptureService : Service() {
     private var mediaProjection: MediaProjection? = null
     private var recorder: ScreenAudioVideoRecorder? = null
     private var floatingOverlay: FloatingControlOverlay? = null
+    @Volatile
+    private var usingPrivilegedOverlay: Boolean = false
     private var replayConfirmOverlay: ReplayConfirmOverlay? = null
+
+    private val overlayActionCallback = object : IOverlayActionCallback.Stub() {
+        override fun onCommitReplay() {
+            startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                action = ACTION_COMMIT_REPLAY
+            })
+        }
+
+        override fun onPauseResume() {
+            startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                action = ACTION_TOGGLE_PAUSE
+            })
+        }
+
+        override fun onStopRecording() {
+            startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                action = ACTION_STOP_RECORDING
+            })
+        }
+    }
 
     @Volatile
     private var isMonitoringActive = false
@@ -395,9 +418,7 @@ class ScreenCaptureService : Service() {
             updateNotification(modeLabel)
 
             if (showFloating) {
-                mainHandler.post {
-                    showFloatingPill(isReplayUncommitted = isReplay)
-                }
+                showFloatingPill(isReplayUncommitted = isReplay)
             }
             if (autoTriggered) {
                 showToast(if (isReplay) "检测到通话，已开始静默回溯缓存" else "检测到通话，已自动开始录屏录音")
@@ -426,6 +447,19 @@ class ScreenCaptureService : Service() {
                 val state = RecorderStateHolder.state.value
                 floatingOverlay?.setUiState(state.isReplayBuffering && !state.isReplayCommitted, isPaused = true)
             }
+            if (usingPrivilegedOverlay) {
+                scope.launch {
+                    val state = RecorderStateHolder.state.value
+                    try {
+                        val sec = state.elapsedSec
+                        val timeStr = String.format("暂停 %02d:%02d", sec / 60, sec % 60)
+                        ShizukuManager.getOrBindService(applicationContext)?.updateExcludedOverlay(
+                            timeStr, 0, state.isReplayBuffering && !state.isReplayCommitted, true
+                        )
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
         } else if (!pause && rec.isPaused()) {
             if (pauseStartedWallMs > 0L) {
                 pausedAccumulatedMs += (System.currentTimeMillis() - pauseStartedWallMs).coerceAtLeast(0L)
@@ -436,6 +470,19 @@ class ScreenCaptureService : Service() {
             mainHandler.post {
                 val state = RecorderStateHolder.state.value
                 floatingOverlay?.setUiState(state.isReplayBuffering && !state.isReplayCommitted, isPaused = false)
+            }
+            if (usingPrivilegedOverlay) {
+                scope.launch {
+                    val state = RecorderStateHolder.state.value
+                    try {
+                        val sec = state.elapsedSec
+                        val timeStr = String.format("%02d:%02d", sec / 60, sec % 60)
+                        ShizukuManager.getOrBindService(applicationContext)?.updateExcludedOverlay(
+                            timeStr, state.audioPeak, state.isReplayBuffering && !state.isReplayCommitted, false
+                        )
+                    } catch (_: Throwable) {
+                    }
+                }
             }
         }
     }
@@ -453,6 +500,18 @@ class ScreenCaptureService : Service() {
         }
         mainHandler.post {
             floatingOverlay?.setUiState(isReplayUncommitted = false, isPaused = rec.isPaused())
+        }
+        if (usingPrivilegedOverlay) {
+            scope.launch {
+                try {
+                    val sec = RecorderStateHolder.state.value.elapsedSec
+                    val timeStr = String.format("%02d:%02d", sec / 60, sec % 60)
+                    ShizukuManager.getOrBindService(applicationContext)?.updateExcludedOverlay(
+                        timeStr, RecorderStateHolder.state.value.audioPeak, false, rec.isPaused()
+                    )
+                } catch (_: Throwable) {
+                }
+            }
         }
         showToast("已锁定保存（含前 $mins 分钟），通话结束将自动合并")
     }
@@ -554,6 +613,14 @@ class ScreenCaptureService : Service() {
                 mainHandler.post {
                     floatingOverlay?.updateTimer(pillLabel, peak, uncommittedReplay, isPausedNow)
                 }
+                if (usingPrivilegedOverlay) {
+                    try {
+                        ShizukuManager.getOrBindService(applicationContext)?.updateExcludedOverlay(
+                            pillLabel, peak, uncommittedReplay, isPausedNow
+                        )
+                    } catch (_: Throwable) {
+                    }
+                }
             }
         }
     }
@@ -567,6 +634,18 @@ class ScreenCaptureService : Service() {
         mainHandler.post {
             floatingOverlay?.hide()
             floatingOverlay = null
+        }
+        if (usingPrivilegedOverlay) {
+            usingPrivilegedOverlay = false
+            try {
+                if (ShizukuManager.isPermissionGranted()) {
+                    // Hide synchronously on current IO thread before potentially unbinding
+                    kotlinx.coroutines.runBlocking {
+                        ShizukuManager.getOrBindService(applicationContext)?.hideExcludedOverlay()
+                    }
+                }
+            } catch (_: Throwable) {
+            }
         }
 
         var shizukuFinalStatus = ""
@@ -887,28 +966,55 @@ class ScreenCaptureService : Service() {
     }
 
     private fun showFloatingPill(isReplayUncommitted: Boolean) {
-        try {
-            val overlay = FloatingControlOverlay(
-                context = applicationContext,
-                onCommitReplayClicked = {
-                    startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
-                        action = ACTION_COMMIT_REPLAY
-                    })
-                },
-                onPauseResumeClicked = {
-                    startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
-                        action = ACTION_TOGGLE_PAUSE
-                    })
-                },
-                onStopClicked = {
-                    startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
-                        action = ACTION_STOP_RECORDING
-                    })
+        val includeInVideo = AppSettings.getIncludeFloatingInVideo(applicationContext)
+        if (!includeInVideo) {
+            scope.launch {
+                var excludedShown = false
+                if (ShizukuManager.isPermissionGranted()) {
+                    try {
+                        val svc = ShizukuManager.getOrBindService(applicationContext)
+                        if (svc != null) {
+                            excludedShown = svc.showExcludedOverlay(isReplayUncommitted, overlayActionCallback)
+                        }
+                    } catch (_: Throwable) {
+                        excludedShown = false
+                    }
                 }
-            )
-            overlay.show(isReplayUncommitted)
-            floatingOverlay = overlay
-        } catch (_: Throwable) {
+                if (excludedShown) {
+                    usingPrivilegedOverlay = true
+                } else {
+                    usingPrivilegedOverlay = false
+                    showToast("未运行 Shizuku，已自动隐藏悬浮球以免录进视频（可在通知栏暂停/停止）")
+                }
+            }
+            return
+        }
+
+        usingPrivilegedOverlay = false
+        mainHandler.post {
+            try {
+                val overlay = FloatingControlOverlay(
+                    context = applicationContext,
+                    onCommitReplayClicked = {
+                        startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                            action = ACTION_COMMIT_REPLAY
+                        })
+                    },
+                    onPauseResumeClicked = {
+                        startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                            action = ACTION_TOGGLE_PAUSE
+                        })
+                    },
+                    onStopClicked = {
+                        startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
+                            action = ACTION_STOP_RECORDING
+                        })
+                    }
+                )
+                overlay.show(isReplayUncommitted)
+                floatingOverlay = overlay
+            } catch (_: Throwable) {
+            }
         }
     }
 

@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import androidx.annotation.Keep
+import com.callrecorder.screen.IOverlayActionCallback
 import com.callrecorder.screen.IShizukuAudioService
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
@@ -44,6 +45,8 @@ class ShizukuAudioService : IShizukuAudioService.Stub() {
     private var activeRecorder: AudioRecord? = null
     @Volatile
     private var activePfd: ParcelFileDescriptor? = null
+
+    private val excludedOverlay = PrivilegedFloatingOverlay()
 
     @SuppressLint("MissingPermission")
     override fun startCapture(
@@ -281,7 +284,20 @@ class ShizukuAudioService : IShizukuAudioService.Stub() {
         }
     }
 
+    override fun showExcludedOverlay(isReplayUncommitted: Boolean, callback: IOverlayActionCallback?): Boolean {
+        return excludedOverlay.show(isReplayUncommitted, callback)
+    }
+
+    override fun updateExcludedOverlay(label: String?, audioPeak: Int, isReplayUncommitted: Boolean, isPaused: Boolean) {
+        excludedOverlay.update(label ?: "00:00", audioPeak, isReplayUncommitted, isPaused)
+    }
+
+    override fun hideExcludedOverlay() {
+        excludedOverlay.hide()
+    }
+
     override fun destroy() {
+        excludedOverlay.hide()
         stopCapture()
         exitProcess(0)
     }

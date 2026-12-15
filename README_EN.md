@@ -26,8 +26,9 @@
   * Captures video without touching the microphone (zero conflict, Bluetooth headset friendly), then automatically scans OEM call/app recording folders (Xiaomi/HyperOS, OPPO/OnePlus ColorOS, vivo OriginOS, Huawei/Honor, Samsung), aligns timestamps, and losslessly muxes audio + video into a single MP4.
   * Includes an automatic device compatibility detector that clearly warns users when their phone does not support built-in WeChat call recording.
 
-### 2. Three Trigger Modes (With Pause/Resume & Replay Buffer)
+### 2. Three Trigger Modes (Pause/Resume, Replay Buffer & Invisible Floating Pill)
 * **Manual Mode**: Standard one-tap start/stop with **seamless Pause & Resume** (zero A/V drift) from the main screen, floating control pill, or notification bar.
+* **Exclude Floating Pill from Video**: Optionally keep the floating control pill visible and interactive on your physical screen while completely omitting it (zero black box!) from the recorded video via Shizuku `SKIP_SCREENSHOT`.
 * **Auto Full Recording**: Low-power background standby monitor that automatically starts recording when a **WeChat-only** or **Any VoIP call** (WeChat, QQ, DingTalk, Feishu, etc.) connects, and saves automatically upon hangup.
 * **Replay Buffer (Time-Shift Rolling Capture)**:
   * Inspired by OBS Replay Buffer and dashcams: silently records rolling 30-second MP4 segments covering the last **1 – 30 minutes** (default 10 min) during a call, automatically pruning older chunks to save storage.
@@ -38,7 +39,7 @@
 * Clean 3-tab Material 3 navigation (**Record / Library / Settings**) with customizable save folder under `Movies/` or `DCIM/`.
 * Enhanced **Video Library**: first-frame thumbnails, **right-swipe to pin**, **left-swipe quick actions**, **long-press bottom sheet**, **multi-select batch operations (tag / share / delete)**, **custom tags & tag filtering**, and **full local file path & metadata viewer**.
 * Built-in **Per-Device Setup Wizard**: automatically detects your phone brand and Android version (Honor MagicUI/MagicOS, Huawei, Xiaomi, OPPO/OnePlus, vivo/iQOO, Samsung/Pixel) and displays tailored step-by-step instructions with one-tap shortcuts to system settings.
-* **Transparent Open-Source Sponsorship** (see [notes/sponsorship-plan.md](notes/sponsorship-plan.md)): zero third-party ad SDKs, pixel-art 4-tier Sponsor Center (Candy ¥1 / Bread ¥3 / Coffee ¥10 / Custom Red Packet), **cumulative ¥10 auto-upgrade to Lifetime**, escalating lightweight pure-Canvas celebration animations every 2× above ¥10, and a **live Supporter Leaderboard**.
+* **Transparent Voluntary Sponsorship** (see [notes/sponsorship-plan.md](notes/sponsorship-plan.md)): zero third-party ad SDKs, pixel-art 4-tier Sponsor Center (Candy ¥1 / Bread ¥3 / Coffee ¥10 / Custom Red Packet), **cumulative ¥10 auto-upgrade to Lifetime**, 6 distinct lightweight pure-Canvas celebration animations, a **replayable Milestone Badge Wall + personal history**, and a **live Supporter Leaderboard**.
 
 ---
 
@@ -58,7 +59,10 @@ In **Plan B**, Shizuku runs a persistent local service under ADB Shell (`com.and
      Enable `Developer Options → Wireless Debugging` and pair with Shizuku using the 6-digit pairing code.
    * **Older Honor MagicUI 6.x / Huawei EMUI devices (without Wireless Debugging UI)**:
      * **Critical anti-stop setting**: Enable **`Allow ADB debugging in charge only mode`** in Developer Options, and toggle off auto-manage in `App Launch` (keeping auto-launch / secondary launch / run in background enabled).
-     * **Zero-CLI Portable Activator (Recommended)**: Download the **Windows One-Click Installer & Activator Bundle (`.zip`)** from Releases (includes minimal ADB + both APKs, no dev tools needed). Connect phone & PC to the same Wi-Fi, plug in with USB set to **Charge Only**, double-click the `.bat`, and follow the prompt to unplug before wireless activation — **Shizuku stays running cable-free until reboot** (after a reboot, simply pick option `[2]` to reactivate in seconds).
+     * **Zero-CLI Portable Activator (Recommended — Windows & Linux)**:
+       * **Windows**: Download the **Windows One-Click Installer & Activator Bundle (`.zip`)** from Releases (minimal ADB + both APKs), connect to the same Wi-Fi, set USB to **Charge Only**, and double-click the `.bat`.
+       * **Linux**: Download the **Linux One-Click Installer & Activator Bundle (`.tar.gz`)** from Releases (bundled x86_64 ADB with automatic system `adb` fallback for ARM64 + both APKs), extract, and run `./一键安装并激活.sh`.
+       * Follow the prompt to unplug before wireless activation — **Shizuku stays running cable-free until reboot** (after a reboot, simply pick option `[2]` to reactivate in seconds).
      * **PC-free option**: Activate via a second Android phone using Bugjaeger/ADB OTG.
 3. Return to CallScreenRecorder, tap **Authorize Shizuku → Allow all the time**, and you're ready to record!
 
@@ -80,6 +84,19 @@ In **Plan B**, Shizuku runs a persistent local service under ADB Shell (`com.and
 3. Build Signed Release APK:
    * Copy `keystore.properties.example` to `keystore.properties` (gitignored) and fill in your keystore credentials.
    * Run `./gradlew assembleRelease` (or `scripts/build-release.bat` on Windows to copy output into `release/`).
+
+---
+
+## Pricing & Sponsorship (No Paywalls — 100% Free, Voluntary Sponsorship Only)
+
+**CallScreenRecorder has ZERO paid features and ZERO paywalls. Every core capability is 100% free and open source!**
+
+* ❌ **No Paid Tiers or Limits**: No recording duration caps, no Replay Buffer trial limits, no watermarks, no locked resolutions, no login or phone number required.
+* ❌ **No Ad SDKs**: Zero third-party ad networks, zero analytics SDKs, zero tracking.
+* 💖 **Voluntary Sponsorship Only**: If you find this app helpful and want to help cover server/maintenance costs, you can optionally support the author in `Settings → Sponsor Center` (Candy ¥1 / Bread ¥3 / Coffee ¥10 / Red Packet).
+* ✨ **Thank-You Perks**: Voluntary sponsors can dismiss the polite monthly splash notice (capped at 4/month; cumulative ¥10 auto-upgrades to Lifetime), unlock **6 distinct pure-Canvas celebration animations**, collect **replayable Milestone Badges**, view their sponsorship history, and optionally appear on the **Supporter Leaderboard**. Non-sponsors enjoy the exact same full feature set.
+
+> Full transparent architecture & backend source: [notes/sponsorship-plan.md](notes/sponsorship-plan.md) & [server/](server/).
 
 ---
 

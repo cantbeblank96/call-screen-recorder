@@ -151,9 +151,23 @@ class RecordFragment : Fragment() {
             binding.chipGroupReplayMins.clearCheck()
         }
 
-        binding.switchFloating.isChecked = AppSettings.getShowFloating(ctx) && Settings.canDrawOverlays(ctx)
+        val showFloating = AppSettings.getShowFloating(ctx) && Settings.canDrawOverlays(ctx)
+        binding.switchFloating.isChecked = showFloating
+        val includeInVideo = AppSettings.getIncludeFloatingInVideo(ctx)
+        binding.switchIncludeFloatingInVideo.isChecked = includeInVideo
+        updateFloatingSubOptionsUi(showFloating, includeInVideo)
         updateTriggerSectionVisibility(trigger)
         renderState(RecorderStateHolder.state.value)
+    }
+
+    private fun updateFloatingSubOptionsUi(showFloating: Boolean, includeInVideo: Boolean) {
+        binding.switchIncludeFloatingInVideo.visibility = if (showFloating) View.VISIBLE else View.GONE
+        binding.tvFloatingCaptureHint.visibility = if (showFloating) View.VISIBLE else View.GONE
+        binding.tvFloatingCaptureHint.text = if (includeInVideo) {
+            "当前：悬浮球会随屏幕内容一起录进最终视频中。"
+        } else {
+            "✨ 防入画已开启：录屏时你在手机上仍能看到并操作悬浮球，但成片视频中完全隐藏（需 Shizuku 运行，无黑块）。"
+        }
     }
 
     private fun updateTriggerSectionVisibility(trigger: TriggerMode) {
@@ -238,7 +252,14 @@ class RecordFragment : Fragment() {
                 startActivity(intent)
             } else {
                 AppSettings.setShowFloating(ctx, isChecked)
+                updateFloatingSubOptionsUi(isChecked, AppSettings.getIncludeFloatingInVideo(ctx))
             }
+        }
+
+        binding.switchIncludeFloatingInVideo.setOnCheckedChangeListener { _, isChecked ->
+            val ctx = requireContext()
+            AppSettings.setIncludeFloatingInVideo(ctx, isChecked)
+            updateFloatingSubOptionsUi(binding.switchFloating.isChecked, isChecked)
         }
 
         binding.btnPrimaryAction.setOnClickListener {

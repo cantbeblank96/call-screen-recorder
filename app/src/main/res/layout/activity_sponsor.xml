@@ -119,21 +119,44 @@
                                     android:textSize="12.5sp" />
                             </LinearLayout>
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnEditNickname"
-                                style="?attr/materialButtonOutlinedStyle"
+                            <LinearLayout
                                 android:layout_width="wrap_content"
-                                android:layout_height="34dp"
+                                android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:maxLines="1"
-                                android:minWidth="0dp"
-                                android:paddingStart="10dp"
-                                android:paddingEnd="10dp"
-                                android:singleLine="true"
-                                android:text="上榜昵称"
-                                android:textSize="11.5sp" />
+                                android:gravity="end"
+                                android:orientation="vertical">
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnEditNickname"
+                                    style="?attr/materialButtonOutlinedStyle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="32dp"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:maxLines="1"
+                                    android:minWidth="0dp"
+                                    android:paddingStart="10dp"
+                                    android:paddingEnd="10dp"
+                                    android:singleLine="true"
+                                    android:text="上榜昵称"
+                                    android:textSize="11.5sp" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnSponsorHistory"
+                                    style="?attr/materialButtonOutlinedStyle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="32dp"
+                                    android:layout_marginTop="6dp"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:maxLines="1"
+                                    android:minWidth="0dp"
+                                    android:paddingStart="10dp"
+                                    android:paddingEnd="10dp"
+                                    android:singleLine="true"
+                                    android:text="赞助记录"
+                                    android:textSize="11.5sp" />
+                            </LinearLayout>
                         </LinearLayout>
 
                         <com.google.android.material.progressindicator.LinearProgressIndicator
@@ -412,6 +435,59 @@
                     android:lineSpacingExtra="2dp"
                     android:text="✨ 彩蛋机制：累计超过 ¥10 后，每翻一倍（¥10 → ¥20 → ¥40 → ¥80 → ¥160…）自动解锁更华丽的纯代码粒子庆祝动画，零额外安装包体积负担！"
                     android:textSize="12sp" />
+
+                <!-- Milestone Badge Wall Card (tap unlocked badge to replay its animation!) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    app:cardCornerRadius="16dp"
+                    app:contentPadding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="🏅 我的赞助勋章墙"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvBadgeCountSummary"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:alpha="0.75"
+                                android:text="已解锁 0 / 6"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:alpha="0.72"
+                            android:text="累计达到对应金额自动点亮勋章，点击已解锁勋章可随时重温专属庆祝特效！"
+                            android:textSize="11.5sp" />
+
+                        <LinearLayout
+                            android:id="@+id/containerBadgeWall"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="vertical" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
                 <!-- Sponsor Leaderboard Card -->
                 <com.google.android.material.card.MaterialCardView

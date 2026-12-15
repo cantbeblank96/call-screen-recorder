@@ -83,6 +83,18 @@ object AppSettings {
         sp(context).edit().putBoolean("show_floating", show).apply()
     }
 
+    /**
+     * Whether the floating control pill should be recorded into the output video.
+     * Default false = visible & interactive on the physical display, yet excluded from video (via Shizuku).
+     */
+    fun getIncludeFloatingInVideo(context: Context): Boolean {
+        return sp(context).getBoolean("include_floating_in_video", false)
+    }
+
+    fun setIncludeFloatingInVideo(context: Context, include: Boolean) {
+        sp(context).edit().putBoolean("include_floating_in_video", include).apply()
+    }
+
     fun getVideoQuality(context: Context): VideoQuality {
         val raw = sp(context).getString("video_quality", VideoQuality.HD_720P.name)
         return runCatching { VideoQuality.valueOf(raw!!) }.getOrDefault(VideoQuality.HD_720P)

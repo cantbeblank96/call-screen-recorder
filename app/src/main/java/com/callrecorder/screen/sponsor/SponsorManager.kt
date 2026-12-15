@@ -36,6 +36,23 @@ data class LeaderboardResponse(
     val leaderboard: List<LeaderboardEntry>
 )
 
+data class SponsorHistoryRecord(
+    val timestampSec: Long,
+    val maskedCode: String,
+    val tier: String,
+    val amountFen: Long,
+    val cumulativeAfterFen: Long,
+    val source: String = "local"
+)
+
+data class MilestoneBadge(
+    val level: Int,
+    val requiredFen: Long,
+    val emoji: String,
+    val title: String,
+    val effectName: String
+)
+
 data class RemoteSponsorCard(
     val enabled: Boolean,
     val monthlyCap: Int,
@@ -76,8 +93,18 @@ object SponsorManager {
     private const val KEY_SERVER_URL = "custom_server_url"
     private const val KEY_LICENSE_TOKEN = "license_token"
     private const val KEY_LOCAL_NICKNAME = "local_nickname"
+    private const val KEY_LOCAL_HISTORY = "local_sponsor_history_json"
     private const val KEY_VIEW_MONTH = "sponsor_view_month"
     private const val KEY_VIEW_COUNT = "sponsor_view_count"
+
+    val MILESTONE_BADGES: List<MilestoneBadge> = listOf(
+        MilestoneBadge(0, 100L, "🍬", "甜蜜初遇", "甜蜜糖果派对"),
+        MilestoneBadge(1, 1000L, "☕", "永恒咖啡", "黄金咖啡时光"),
+        MilestoneBadge(2, 2000L, "🎇", "璀璨星光", "极光霓虹烟花"),
+        MilestoneBadge(3, 4000L, "☄️", "炽焰流星", "雷电流星风暴"),
+        MilestoneBadge(4, 8000L, "👑", "皇冠超新星", "皇冠银河超新星"),
+        MilestoneBadge(5, 16000L, "🌌", "宇宙传奇", "曲速星门传奇")
+    )
 
     private fun sp(context: Context) = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
@@ -350,7 +377,108 @@ object SponsorManager {
             if (parsed.nickname.isNotBlank()) {
                 saveLocalNickname(context, parsed.nickname)
             }
+            val addedFen = respJson.optLong("added_amount_fen", 0L)
+            if (addedFen > 0L) {
+                appendLocalHistoryRecord(
+                    context,
+                    SponsorHistoryRecord(
+                        timestampSec = System.currentTimeMillis() / 1000L,
+                        maskedCode = parsed.maskedCode,
+                        tier = respJson.optString("tier", parsed.tier),
+                        amountFen = addedFen,
+                        cumulativeAfterFen = parsed.totalAmountFen,
+                        source = "activation"
+                    )
+                )
+            }
             parsed
+        }
+    }
+
+    fun getLocalHistory(context: Context): List<SponsorHistoryRecord> {
+        val raw = sp(context).getString(KEY_LOCAL_HISTORY, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<SponsorHistoryRecord>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                list.add(
+                    SponsorHistoryRecord(
+                        timestampSec = o.optLong("timestamp_sec", 0L),
+                        maskedCode = o.optString("masked_code", ""),
+                        tier = o.optString("tier", ""),
+                        amountFen = o.optLong("amount_fen", 0L),
+                        cumulativeAfterFen = o.optLong("cumulative_after_fen", 0L),
+                        source = o.optString("source", "local")
+                    )
+                )
+            }
+            list.sortedByDescending { it.timestampSec }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    private fun appendLocalHistoryRecord(context: Context, rec: SponsorHistoryRecord) {
+        val existing = getLocalHistory(context).toMutableList()
+        if (rec.maskedCode.isNotEmpty() && existing.any { it.maskedCode == rec.maskedCode && it.amountFen == rec.amountFen }) {
+            return
+        }
+        existing.add(0, rec)
+        val arr = JSONArray()
+        existing.take(100).forEach { r ->
+            arr.put(
+                JSONObject().apply {
+                    put("timestamp_sec", r.timestampSec)
+                    put("masked_code", r.maskedCode)
+                    put("tier", r.tier)
+                    put("amount_fen", r.amountFen)
+                    put("cumulative_after_fen", r.cumulativeAfterFen)
+                    put("source", r.source)
+                }
+            )
+        }
+        sp(context).edit().putString(KEY_LOCAL_HISTORY, arr.toString()).apply()
+    }
+
+    /**
+     * Fetches server-side sponsorship history for this device and merges with local offline cache.
+     */
+    fun fetchSponsorHistory(context: Context): List<SponsorHistoryRecord> {
+        val local = getLocalHistory(context)
+        val baseUrl = getServerBaseUrl(context)
+        if (baseUrl.isEmpty()) return local
+        return try {
+            val dh = getAnonymousDeviceHash(context)
+            val conn = (URL("$baseUrl/api/sponsor/history?device_hash=$dh").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 4000
+                readTimeout = 4000
+            }
+            if (conn.responseCode !in 200..299) {
+                conn.disconnect()
+                return local
+            }
+            val respText = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            conn.disconnect()
+            val arr = JSONObject(respText).optJSONArray("records") ?: return local
+            val remote = mutableListOf<SponsorHistoryRecord>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                remote.add(
+                    SponsorHistoryRecord(
+                        timestampSec = o.optLong("timestamp_sec", 0L),
+                        maskedCode = o.optString("masked_code", ""),
+                        tier = o.optString("tier", ""),
+                        amountFen = o.optLong("amount_fen", 0L),
+                        cumulativeAfterFen = o.optLong("cumulative_after_fen", 0L),
+                        source = o.optString("source", "server")
+                    )
+                )
+            }
+            if (remote.isNotEmpty()) remote else local
+        } catch (_: Throwable) {
+            local
         }
     }
 
