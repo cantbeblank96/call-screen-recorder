@@ -324,33 +324,43 @@ object SponsorManager {
     }
 
     /**
-     * Calls POST /api/license/activate on the self-hosted server, verifies the returned ECDSA token,
-     * and stores it locally for offline verification.
+     * Redeems either:
+     *  - A license code (`CSR-XXXX-XXXX-XXXX`) via POST /api/license/activate
+     *  - An Afdian order number (fallback when card-stock runs out or for custom Red Packets)
+     *    via POST /api/sponsor/claim-by-order
+     * Verifies the returned ECDSA P-256 token and stores it locally for offline verification.
      */
     fun activateCode(context: Context, rawCode: String, nickname: String? = null): Result<SupporterStatus> {
         return runCatching {
-            val code = rawCode.trim().uppercase(Locale.US)
-            require(code.length >= 6) { "请输入有效的激活码（如 CSR-XXXX-XXXX-XXXX）" }
+            val cleaned = rawCode.trim()
+            require(cleaned.length >= 6) { "请输入有效的激活码（CSR-XXXX-XXXX-XXXX）或爱发电订单号" }
 
             val baseUrl = getServerBaseUrl(context)
-            require(baseUrl.isNotEmpty()) { "尚未配置个人服务器地址（可在设置页填入你的后端域名）" }
+            require(baseUrl.isNotEmpty()) { "尚未配置个人服务器地址（可在「我的 → 后端服务器地址」填入）" }
+
+            val isCode = cleaned.uppercase(Locale.US).startsWith("CSR-")
+            val endpoint = if (isCode) "$baseUrl/api/license/activate" else "$baseUrl/api/sponsor/claim-by-order"
 
             val deviceHash = getAnonymousDeviceHash(context)
             val chosenNick = nickname?.trim()?.take(20)?.takeIf { it.isNotEmpty() }
                 ?: sp(context).getString(KEY_LOCAL_NICKNAME, null)?.takeIf { it.isNotBlank() }
 
             val reqJson = JSONObject().apply {
-                put("code", code)
+                if (isCode) {
+                    put("code", cleaned.uppercase(Locale.US))
+                } else {
+                    put("order_no", cleaned)
+                }
                 put("device_hash", deviceHash)
                 if (!chosenNick.isNullOrEmpty()) {
                     put("nickname", chosenNick)
                 }
             }.toString()
 
-            val conn = (URL("$baseUrl/api/license/activate").openConnection() as HttpURLConnection).apply {
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 6000
-                readTimeout = 6000
+                connectTimeout = 8000
+                readTimeout = 8000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
@@ -387,7 +397,7 @@ object SponsorManager {
                         tier = respJson.optString("tier", parsed.tier),
                         amountFen = addedFen,
                         cumulativeAfterFen = parsed.totalAmountFen,
-                        source = "activation"
+                        source = if (isCode) "activation" else "order_claim"
                     )
                 )
             }

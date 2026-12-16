@@ -273,7 +273,7 @@ class SponsorActivity : AppCompatActivity() {
             setPadding(pad, pad / 2, pad, 0)
         }
         val etCode = EditText(this).apply {
-            hint = "激活码（如 CSR-XXXX-XXXX-XXXX）"
+            hint = "激活码（CSR-XXXX-...）或爱发电订单号"
         }
         val etNick = EditText(this).apply {
             hint = "上榜昵称（可选，默认“热心朋友”）"
@@ -283,8 +283,8 @@ class SponsorActivity : AppCompatActivity() {
         layout.addView(etNick)
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("输入赞助激活码")
-            .setMessage("同设备多笔赞助会自动累计金额并记入过往记录；累计满 ¥10 永久免打扰，每翻一倍点亮一枚新勋章！")
+            .setTitle("输入激活码或爱发电订单号")
+            .setMessage("优先粘贴爱发电私信发放的 CSR- 激活码；若未收到卡密（如红包档），直接粘贴爱发电订单号也可自动核销并累计金额！")
             .setView(layout)
             .setPositiveButton("立即解锁") { _, _ ->
                 val code = etCode.text.toString().trim()
