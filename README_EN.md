@@ -93,7 +93,7 @@ In **Plan B**, Shizuku runs a persistent local service under ADB Shell (`com.and
 
 * ❌ **No Paid Tiers or Limits**: No recording duration caps, no Replay Buffer trial limits, no watermarks, no locked resolutions, no login or phone number required.
 * ❌ **No Ad SDKs**: Zero third-party ad networks, zero analytics SDKs, zero tracking.
-* 💖 **Voluntary Sponsorship Only**: If you find this app helpful and want to help cover server/maintenance costs, you can optionally support the author in `Settings → Sponsor Center` (Candy ¥1 / Bread ¥3 / Coffee ¥10 / Red Packet).
+* 💖 **Voluntary Sponsorship Only**: If you find this app helpful and want to help cover server/maintenance costs, you can optionally support the author in `Me → Sponsor Center` or on Afdian ([https://afdian.com/a/hsukevin96](https://afdian.com/a/hsukevin96)) — Candy ¥1 / Bread ¥3 / Coffee ¥10 / Red Packet.
 * ✨ **Thank-You Perks**: Voluntary sponsors can dismiss the polite monthly splash notice (capped at 4/month; cumulative ¥10 auto-upgrades to Lifetime), unlock **6 distinct pure-Canvas celebration animations**, collect **replayable Milestone Badges**, view their sponsorship history, and optionally appear on the **Supporter Leaderboard**. Non-sponsors enjoy the exact same full feature set.
 
 > Full transparent sponsorship & privacy commitment: [notes/sponsorship-plan.md](notes/sponsorship-plan.md).
