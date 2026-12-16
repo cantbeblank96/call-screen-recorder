@@ -134,16 +134,20 @@ class MeFragment : Fragment() {
             }
             getString(R.string.me_sponsor_active_status, expText, SponsorManager.formatYuan(supporter.totalAmountFen))
         } else {
-            val serverHint = if (serverUrl.isEmpty()) {
-                getString(R.string.me_server_not_configured)
-            } else {
-                getString(R.string.me_server_connected, serverUrl)
+            val customUrl = SponsorManager.getCustomServerBaseUrl(ctx)
+            val serverHint = when {
+                customUrl.isNotEmpty() -> "手动指定后端：$customUrl"
+                serverUrl.isNotEmpty() -> "自动寻址后端：$serverUrl"
+                else -> getString(R.string.me_server_not_configured)
             }
             getString(R.string.me_sponsor_free_status, viewed, SponsorConfig.DEFAULT_MONTHLY_CAP, serverHint)
         }
 
+        val verName = runCatching {
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+        }.getOrNull() ?: "0.9.1"
         binding.tvMeDeviceInfo.text = buildString {
-            append("${getString(R.string.app_name)} v0.9.0\n")
+            append("${getString(R.string.app_name)} v$verName\n")
             append("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         }
     }
@@ -304,17 +308,35 @@ class MeFragment : Fragment() {
 
         binding.btnMeServerUrl.setOnClickListener {
             val ctx = requireContext()
+            val customNow = SponsorManager.getCustomServerBaseUrl(ctx)
+            val activeNow = SponsorManager.getServerBaseUrl(ctx)
             val input = EditText(ctx).apply {
-                hint = "https://api.yourdomain.com 或 http://局域网IP:8787"
-                setText(SponsorManager.getServerBaseUrl(ctx))
+                hint = "留空即自动连接官方节点（也可填本地调试地址）"
+                setText(customNow)
             }
             MaterialAlertDialogBuilder(ctx)
                 .setTitle(getString(R.string.me_dialog_server_title))
-                .setMessage(getString(R.string.me_dialog_server_msg))
+                .setMessage(
+                    "当前生效节点：${activeNow.ifEmpty { "自动探测中" }}\n\n" +
+                        "留空保存将按优先级自动连接官方后端（直连节点 → 正式 HTTPS 域名 → GitHub 加密验签配置兜底）；" +
+                        "仅本地联调或自建后端时才需手动填写地址。"
+                )
                 .setView(input)
                 .setPositiveButton(getString(R.string.common_save)) { _, _ ->
                     SponsorManager.setCustomServerBaseUrl(ctx, input.text.toString())
                     refreshUi()
+                    syncAccountSilently()
+                }
+                .setNeutralButton("恢复自动发现") { _, _ ->
+                    SponsorManager.setCustomServerBaseUrl(ctx, "")
+                    refreshUi()
+                    viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                        val resolved = com.callrecorder.screen.sponsor.EndpointResolver.resolveActiveEndpoint(ctx.applicationContext, forceRefresh = true)
+                        withContext(Dispatchers.Main) {
+                            refreshUi()
+                            Toast.makeText(ctx, "已恢复自动寻址：$resolved", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     syncAccountSilently()
                 }
                 .setNegativeButton(getString(R.string.common_cancel), null)

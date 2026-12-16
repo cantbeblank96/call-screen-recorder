@@ -276,7 +276,7 @@ class SponsorActivity : AppCompatActivity() {
             Toast.LENGTH_LONG
         ).show()
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SponsorConfig.DEFAULT_AFDIAN_URL)))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SponsorManager.getEffectiveAfdianUrl(this))))
         } catch (_: Throwable) {
             Toast.makeText(this, "未找到可用的浏览器", Toast.LENGTH_SHORT).show()
         }

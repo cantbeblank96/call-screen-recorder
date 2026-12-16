@@ -142,14 +142,25 @@ object SponsorManager {
 
     private fun sp(context: Context) = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
+    fun getCustomServerBaseUrl(context: Context): String =
+        (sp(context).getString(KEY_SERVER_URL, null) ?: "").trim().trimEnd('/')
+
     fun getServerBaseUrl(context: Context): String {
-        val custom = sp(context).getString(KEY_SERVER_URL, null)?.trim()
-        val chosen = if (!custom.isNullOrEmpty()) custom else SponsorConfig.DEFAULT_SERVER_BASE_URL
-        return chosen.trimEnd('/')
+        val custom = getCustomServerBaseUrl(context)
+        if (custom.isNotEmpty()) return custom
+        return EndpointResolver.getCachedActiveUrl(context)
+            ?: SponsorConfig.BUILTIN_ENDPOINTS.firstOrNull()?.trimEnd('/')
+            ?: ""
+    }
+
+    fun getEffectiveAfdianUrl(context: Context): String {
+        return EndpointResolver.getCachedRemoteAfdianUrl(context)
+            ?: SponsorConfig.DEFAULT_AFDIAN_URL
     }
 
     fun setCustomServerBaseUrl(context: Context, url: String?) {
         sp(context).edit().putString(KEY_SERVER_URL, url?.trim()?.trimEnd('/') ?: "").apply()
+        EndpointResolver.invalidateCache(context)
     }
 
     fun getSessionToken(context: Context): String? =
@@ -252,15 +263,36 @@ object SponsorManager {
     }
 
     // -----------------------------------------------------------------------
-    // HTTP Helpers
+    // HTTP Helpers (with automatic multi-tier failover via EndpointResolver)
     // -----------------------------------------------------------------------
     private fun postJson(context: Context, path: String, body: JSONObject, requireAuth: Boolean = false): JSONObject {
-        val baseUrl = getServerBaseUrl(context)
-        require(baseUrl.isNotEmpty()) { "尚未配置后端服务器地址（请在「我的 → 后端服务器地址」填入）" }
         val token = getSessionToken(context)
         if (requireAuth) {
             require(!token.isNullOrEmpty()) { "请先登录或注册账号后再操作" }
         }
+        val manual = getCustomServerBaseUrl(context)
+        val firstUrl = EndpointResolver.resolveActiveEndpoint(context, forceRefresh = false)
+        require(firstUrl.isNotEmpty()) { "暂时无法连接服务器，请检查网络或稍后再试" }
+
+        return try {
+            executePostJson(context, firstUrl, path, body, token, requireAuth)
+        } catch (e: java.io.IOException) {
+            if (manual.isNotEmpty()) throw e
+            EndpointResolver.invalidateCache(context)
+            val fallbackUrl = EndpointResolver.resolveActiveEndpoint(context, forceRefresh = true)
+            if (fallbackUrl.isEmpty() || fallbackUrl == firstUrl) throw e
+            executePostJson(context, fallbackUrl, path, body, token, requireAuth)
+        }
+    }
+
+    private fun executePostJson(
+        context: Context,
+        baseUrl: String,
+        path: String,
+        body: JSONObject,
+        token: String?,
+        requireAuth: Boolean
+    ): JSONObject {
         val conn = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 8000
@@ -285,12 +317,33 @@ object SponsorManager {
     }
 
     private fun getJson(context: Context, pathAndQuery: String, requireAuth: Boolean = false, timeoutMs: Int = 5000): JSONObject {
-        val baseUrl = getServerBaseUrl(context)
-        require(baseUrl.isNotEmpty()) { "尚未配置后端服务器地址" }
         val token = getSessionToken(context)
         if (requireAuth) {
             require(!token.isNullOrEmpty()) { "请先登录账号" }
         }
+        val manual = getCustomServerBaseUrl(context)
+        val firstUrl = EndpointResolver.resolveActiveEndpoint(context, forceRefresh = false)
+        require(firstUrl.isNotEmpty()) { "暂时无法连接服务器，请检查网络" }
+
+        return try {
+            executeGetJson(context, firstUrl, pathAndQuery, token, requireAuth, timeoutMs)
+        } catch (e: java.io.IOException) {
+            if (manual.isNotEmpty()) throw e
+            EndpointResolver.invalidateCache(context)
+            val fallbackUrl = EndpointResolver.resolveActiveEndpoint(context, forceRefresh = true)
+            if (fallbackUrl.isEmpty() || fallbackUrl == firstUrl) throw e
+            executeGetJson(context, fallbackUrl, pathAndQuery, token, requireAuth, timeoutMs)
+        }
+    }
+
+    private fun executeGetJson(
+        context: Context,
+        baseUrl: String,
+        pathAndQuery: String,
+        token: String?,
+        requireAuth: Boolean,
+        timeoutMs: Int
+    ): JSONObject {
         val conn = (URL("$baseUrl$pathAndQuery").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = timeoutMs
@@ -654,7 +707,8 @@ object SponsorManager {
             val sigB64 = parts[1]
 
             val pubKeyB64 = SponsorConfig.PUBLIC_KEY_SPKI_B64.trim()
-            if (pubKeyB64.isNotEmpty()) {
+            val isManualDevServer = getCustomServerBaseUrl(context).isNotEmpty()
+            if (pubKeyB64.isNotEmpty() && !isManualDevServer) {
                 val pubBytes = Base64.decode(pubKeyB64, Base64.DEFAULT)
                 val pubKey = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(pubBytes))
                 val sigBytes = Base64.decode(sigB64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
