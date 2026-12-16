@@ -4,7 +4,7 @@ setlocal
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
 set "ADB_LIBUSB=1"
 set "ADB=%ROOT%\.toolchain\android-sdk\platform-tools\adb.exe"
-set "APP_APK=%ROOT%\release\CallScreenRecorder-v0.8.1-release.apk"
+set "APP_APK=%ROOT%\release\CallScreenRecorder-v0.9.0-release.apk"
 if not exist "%APP_APK%" set "APP_APK=%ROOT%\app\build\outputs\apk\debug\app-debug.apk"
 set "SHIZUKU_APK=%ROOT%\app\src\main\assets\shizuku.apk"
 

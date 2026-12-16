@@ -96,7 +96,7 @@ In **Plan B**, Shizuku runs a persistent local service under ADB Shell (`com.and
 * 💖 **Voluntary Sponsorship Only**: If you find this app helpful and want to help cover server/maintenance costs, you can optionally support the author in `Settings → Sponsor Center` (Candy ¥1 / Bread ¥3 / Coffee ¥10 / Red Packet).
 * ✨ **Thank-You Perks**: Voluntary sponsors can dismiss the polite monthly splash notice (capped at 4/month; cumulative ¥10 auto-upgrades to Lifetime), unlock **6 distinct pure-Canvas celebration animations**, collect **replayable Milestone Badges**, view their sponsorship history, and optionally appear on the **Supporter Leaderboard**. Non-sponsors enjoy the exact same full feature set.
 
-> Full transparent architecture & backend source: [notes/sponsorship-plan.md](notes/sponsorship-plan.md) & [server/](server/).
+> Full transparent sponsorship & privacy commitment: [notes/sponsorship-plan.md](notes/sponsorship-plan.md).
 
 ---
 
@@ -121,7 +121,7 @@ In **Plan B**, Shizuku runs a persistent local service under ADB Shell (`com.and
 
 ## License, Sponsorship & Commercial Use
 
-* **100% Free Core Features & Transparent Sponsorship**: Zero third-party ad SDKs and zero user tracking. Read the full open sponsorship architecture in [notes/sponsorship-plan.md](notes/sponsorship-plan.md) and inspect the self-hosted backend in [server/](server/).
+* **100% Free Core Features & Transparent Sponsorship**: Zero third-party ad SDKs and zero user tracking. Read the sponsorship & privacy commitment in [notes/sponsorship-plan.md](notes/sponsorship-plan.md).
 * Licensed under the **CallScreenRecorder Non-Commercial Source-Available License** (see [LICENSE](LICENSE)):
   * ✅ **Personal & Non-Commercial Use**: Free to download, use, study, modify, fork, and share for strictly personal or non-commercial purposes (retain copyright & license notices).
   * ❌ **Commercial Use Restricted**: Any commercial use of this project or any forked/modified derivative requires **prior written authorization from the author**.

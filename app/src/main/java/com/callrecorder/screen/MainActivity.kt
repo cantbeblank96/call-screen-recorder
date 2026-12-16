@@ -138,11 +138,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun maybeShowMonthlySponsorSplash() {
-        val status = SponsorManager.getSupporterStatus(this)
-        if (status.isSupporter) return
         if (SponsorManager.getServerBaseUrl(this).isEmpty()) return
 
         lifecycleScope.launch(Dispatchers.IO) {
+            // If logged in, sync device slot state first so a revoked/transferred device clears its local token immediately
+            if (SponsorManager.isLoggedIn(applicationContext)) {
+                SponsorManager.fetchMeAndSync(applicationContext)
+            }
+            val status = SponsorManager.getSupporterStatus(applicationContext)
+            if (status.isSupporter) return@launch
+
             val remote = SponsorManager.fetchRemoteSponsorConfig(applicationContext) ?: return@launch
             if (!remote.enabled) return@launch
             val viewed = SponsorManager.getMonthlyViewCount(applicationContext)

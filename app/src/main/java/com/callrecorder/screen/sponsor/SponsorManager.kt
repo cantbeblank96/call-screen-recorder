@@ -2,6 +2,7 @@ package com.callrecorder.screen.sponsor
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Build
 import android.provider.Settings
 import android.util.Base64
 import org.json.JSONArray
@@ -53,6 +54,35 @@ data class MilestoneBadge(
     val effectName: String
 )
 
+data class BoundDevice(
+    val deviceHash: String,
+    val maskedDeviceId: String,
+    val deviceName: String,
+    val slotType: String, // "NONE" | "TIMED" | "LIFETIME"
+    val isCurrent: Boolean,
+    val lastSeenAt: Long
+)
+
+data class UserAccountState(
+    val userId: Long,
+    val username: String,
+    val email: String,
+    val nickname: String,
+    val totalAmountFen: Long,
+    val celebrationLevel: Int,
+    val levelTitle: String,
+    val lifetimeSlotsTotal: Int,
+    val lifetimeSlotsUsed: Int,
+    val lifetimeSlotsAvailable: Int,
+    val tempExpiresAtSec: Long,
+    val timedSlotAvailable: Boolean,
+    val forceReleaseCooldownSec: Long,
+    val currentDeviceSlot: String, // "NONE" | "TIMED" | "LIFETIME"
+    val devices: List<BoundDevice>,
+    val bonusGranted: Boolean = false,
+    val bonusDays: Int = 0
+)
+
 data class RemoteSponsorCard(
     val enabled: Boolean,
     val monthlyCap: Int,
@@ -75,22 +105,26 @@ data class SupporterStatus(
     val totalAmountFen: Long = 0L,
     val celebrationLevel: Int = 0,
     val levelTitle: String = "暖心支持者",
-    val nickname: String = "热心朋友"
+    val nickname: String = "热心朋友",
+    val lifetimeSlotsTotal: Int = 0
 )
 
 /**
- * Manages:
- * 1. Anonymous irreversible device hash (SHA-256 of ANDROID_ID — no phone number or PII)
- * 2. Monthly sponsor splash view cap (at most 4 views per calendar month)
- * 3. Offline ECDSA P-256 verification of signed license tokens issued by the self-hosted server
- * 4. Cumulative sponsorship accounting (fen precision), escalating celebration tiers, and leaderboard API
+ * Manages v2.0 User-ID Multi-Device Account + Offline ECDSA P-256 License Verification:
+ * - Register (username + password + optional recovery email -> 30-day ad-free trial bonus!)
+ * - Login & Bearer Session sync (`GET /api/auth/me`)
+ * - Two-Phase Online Device Slot Migration (release on source phone -> claim on target phone)
+ * - Every ¥10 cumulative unlocks +1 permanent ad-free device slot (¥10=1, ¥20=2, ¥30=3...)
+ * - Dual-mode code (`CSR-...`) & Afdian order-number redemption
  */
 object SponsorManager {
 
-    const val LIFETIME_THRESHOLD_FEN = 1000L // ¥10.00 cumulative unlocks Lifetime
+    const val LIFETIME_THRESHOLD_FEN = 1000L
 
     private const val PREF_NAME = "call_recorder_sponsor_prefs"
     private const val KEY_SERVER_URL = "custom_server_url"
+    private const val KEY_SESSION_TOKEN = "user_session_token"
+    private const val KEY_ACCOUNT_JSON = "cached_account_json"
     private const val KEY_LICENSE_TOKEN = "license_token"
     private const val KEY_LOCAL_NICKNAME = "local_nickname"
     private const val KEY_LOCAL_HISTORY = "local_sponsor_history_json"
@@ -118,7 +152,28 @@ object SponsorManager {
         sp(context).edit().putString(KEY_SERVER_URL, url?.trim()?.trimEnd('/') ?: "").apply()
     }
 
+    fun getSessionToken(context: Context): String? =
+        sp(context).getString(KEY_SESSION_TOKEN, null)?.takeIf { it.isNotBlank() }
+
+    fun isLoggedIn(context: Context): Boolean = getSessionToken(context) != null
+
+    fun logout(context: Context) {
+        sp(context).edit()
+            .remove(KEY_SESSION_TOKEN)
+            .remove(KEY_ACCOUNT_JSON)
+            .remove(KEY_LICENSE_TOKEN)
+            .apply()
+    }
+
+    fun getCachedAccount(context: Context): UserAccountState? {
+        val raw = sp(context).getString(KEY_ACCOUNT_JSON, null) ?: return null
+        return runCatching { parseAccountState(JSONObject(raw)) }.getOrNull()
+    }
+
+    fun getDeviceDisplayName(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(44)
+
     fun getLocalNickname(context: Context): String {
+        getCachedAccount(context)?.nickname?.takeIf { it.isNotBlank() }?.let { return it }
         return sp(context).getString(KEY_LOCAL_NICKNAME, null)?.takeIf { it.isNotBlank() } ?: "热心朋友"
     }
 
@@ -158,32 +213,21 @@ object SponsorManager {
     }
 
     fun formatYuan(fen: Long): String {
-        return if (fen % 100L == 0L) {
-            "¥${fen / 100L}"
-        } else {
-            "¥${"%.2f".format(Locale.US, fen / 100.0)}"
-        }
+        return if (fen % 100L == 0L) "¥${fen / 100L}" else "¥${"%.2f".format(Locale.US, fen / 100.0)}"
     }
 
-    fun getCurrentYearMonth(): String {
-        return SimpleDateFormat("yyyy-MM", Locale.US).format(Date())
-    }
+    fun getCurrentYearMonth(): String = SimpleDateFormat("yyyy-MM", Locale.US).format(Date())
 
     fun getMonthlyViewCount(context: Context): Int {
         val prefs = sp(context)
-        val savedMonth = prefs.getString(KEY_VIEW_MONTH, "")
-        val curMonth = getCurrentYearMonth()
-        if (savedMonth != curMonth) return 0
+        if (prefs.getString(KEY_VIEW_MONTH, "") != getCurrentYearMonth()) return 0
         return prefs.getInt(KEY_VIEW_COUNT, 0).coerceAtLeast(0)
     }
 
     fun recordSponsorView(context: Context): Int {
         val curMonth = getCurrentYearMonth()
         val nextCount = getMonthlyViewCount(context) + 1
-        sp(context).edit()
-            .putString(KEY_VIEW_MONTH, curMonth)
-            .putInt(KEY_VIEW_COUNT, nextCount)
-            .apply()
+        sp(context).edit().putString(KEY_VIEW_MONTH, curMonth).putInt(KEY_VIEW_COUNT, nextCount).apply()
         return nextCount
     }
 
@@ -193,8 +237,8 @@ object SponsorManager {
             monthlyCap = SponsorConfig.DEFAULT_MONTHLY_CAP,
             countdownSec = SponsorConfig.DEFAULT_COUNTDOWN_SEC,
             title = "感谢使用通话录屏助手",
-            body = "本软件核心功能全部免费且开源，绝不接入任何第三方流氓广告 SDK，也不上传任何通话音频或个人隐私。\n\n" +
-                "每个自然月最多展示 4 次赞助提示页，看满 4 次本月不再打扰；点击本卡片可直接前往支持作者（吃颗糖 ¥1 / 吃面包 ¥3 / 喝咖啡 ¥10 累计满 ¥10 永久免打扰）。",
+            body = "本软件核心功能全部免费且开源，绝不接入任何第三方流氓广告 SDK。\n\n" +
+                "注册账号即送 30 天免打扰；每个自然月最多展示 4 次赞助提示页，累计赞助每满 ¥10 自动解锁 1 台手机永久免打扰！",
             actionText = "点击卡片前往赞助支持（¥1 起）",
             actionUrl = SponsorConfig.DEFAULT_AFDIAN_URL,
             afdianUrl = SponsorConfig.DEFAULT_AFDIAN_URL,
@@ -207,6 +251,208 @@ object SponsorManager {
         )
     }
 
+    // -----------------------------------------------------------------------
+    // HTTP Helpers
+    // -----------------------------------------------------------------------
+    private fun postJson(context: Context, path: String, body: JSONObject, requireAuth: Boolean = false): JSONObject {
+        val baseUrl = getServerBaseUrl(context)
+        require(baseUrl.isNotEmpty()) { "尚未配置后端服务器地址（请在「我的 → 后端服务器地址」填入）" }
+        val token = getSessionToken(context)
+        if (requireAuth) {
+            require(!token.isNullOrEmpty()) { "请先登录或注册账号后再操作" }
+        }
+        val conn = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 8000
+            readTimeout = 8000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            if (!token.isNullOrEmpty()) setRequestProperty("Authorization", "Bearer $token")
+        }
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val respText = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
+        conn.disconnect()
+        if (code !in 200..299) {
+            if (code == 401 && requireAuth) {
+                sp(context).edit().remove(KEY_SESSION_TOKEN).apply()
+            }
+            val detail = runCatching { JSONObject(respText).optString("detail") }.getOrNull()
+            error(detail?.takeIf { it.isNotBlank() } ?: "请求失败（HTTP $code）")
+        }
+        return JSONObject(respText)
+    }
+
+    private fun getJson(context: Context, pathAndQuery: String, requireAuth: Boolean = false, timeoutMs: Int = 5000): JSONObject {
+        val baseUrl = getServerBaseUrl(context)
+        require(baseUrl.isNotEmpty()) { "尚未配置后端服务器地址" }
+        val token = getSessionToken(context)
+        if (requireAuth) {
+            require(!token.isNullOrEmpty()) { "请先登录账号" }
+        }
+        val conn = (URL("$baseUrl$pathAndQuery").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = timeoutMs
+            readTimeout = timeoutMs
+            if (!token.isNullOrEmpty()) setRequestProperty("Authorization", "Bearer $token")
+        }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val respText = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
+        conn.disconnect()
+        if (code !in 200..299) {
+            if (code == 401 && requireAuth) {
+                sp(context).edit().remove(KEY_SESSION_TOKEN).apply()
+            }
+            val detail = runCatching { JSONObject(respText).optString("detail") }.getOrNull()
+            error(detail?.takeIf { it.isNotBlank() } ?: "请求失败（HTTP $code）")
+        }
+        return JSONObject(respText)
+    }
+
+    private fun parseAccountState(json: JSONObject): UserAccountState {
+        val devArr = json.optJSONArray("devices")
+        val devs = mutableListOf<BoundDevice>()
+        if (devArr != null) {
+            for (i in 0 until devArr.length()) {
+                val d = devArr.optJSONObject(i) ?: continue
+                devs.add(
+                    BoundDevice(
+                        deviceHash = d.optString("device_hash", ""),
+                        maskedDeviceId = d.optString("masked_device_id", ""),
+                        deviceName = d.optString("device_name", "Android 设备"),
+                        slotType = d.optString("slot_type", "NONE"),
+                        isCurrent = d.optBoolean("is_current", false),
+                        lastSeenAt = d.optLong("last_seen_at", 0L)
+                    )
+                )
+            }
+        }
+        val totalFen = json.optLong("total_amount_fen", 0L)
+        val lvl = json.optInt("celebration_level", computeCelebrationLevel(totalFen))
+        return UserAccountState(
+            userId = json.optLong("user_id", 0L),
+            username = json.optString("username", ""),
+            email = json.optString("email", ""),
+            nickname = json.optString("nickname", "热心朋友").ifBlank { "热心朋友" },
+            totalAmountFen = totalFen,
+            celebrationLevel = lvl,
+            levelTitle = json.optString("level_title", levelTitle(lvl)),
+            lifetimeSlotsTotal = json.optInt("lifetime_slots_total", (totalFen / LIFETIME_THRESHOLD_FEN).toInt()),
+            lifetimeSlotsUsed = json.optInt("lifetime_slots_used", 0),
+            lifetimeSlotsAvailable = json.optInt("lifetime_slots_available", 0),
+            tempExpiresAtSec = json.optLong("temp_expires_at", 0L),
+            timedSlotAvailable = json.optBoolean("timed_slot_available", false),
+            forceReleaseCooldownSec = json.optLong("force_release_cooldown_sec", 0L),
+            currentDeviceSlot = json.optString("current_device_slot", "NONE"),
+            devices = devs,
+            bonusGranted = json.optBoolean("bonus_granted", false),
+            bonusDays = json.optInt("bonus_days", 0)
+        )
+    }
+
+    private fun persistAccountAndLicense(context: Context, respJson: JSONObject): UserAccountState {
+        val state = parseAccountState(respJson)
+        val editor = sp(context).edit()
+        respJson.optString("session_token", "").takeIf { it.isNotBlank() }?.let {
+            editor.putString(KEY_SESSION_TOKEN, it)
+        }
+        editor.putString(KEY_ACCOUNT_JSON, respJson.toString())
+        editor.putString(KEY_LOCAL_NICKNAME, state.nickname)
+
+        val licToken = if (respJson.isNull("license_token")) "" else respJson.optString("license_token", "")
+        if (licToken.contains(".")) {
+            val verified = parseAndVerifyToken(context, licToken)
+            if (verified != null) {
+                editor.putString(KEY_LICENSE_TOKEN, licToken)
+            }
+        } else {
+            // Device does not hold an active slot on server -> immediately clear local offline token!
+            editor.remove(KEY_LICENSE_TOKEN)
+        }
+        editor.apply()
+        return state
+    }
+
+    // -----------------------------------------------------------------------
+    // User-ID Account & 2-Phase Device Slot Migration APIs
+    // -----------------------------------------------------------------------
+    fun register(
+        context: Context,
+        username: String,
+        password: String,
+        email: String? = null,
+        nickname: String? = null
+    ): Result<UserAccountState> = runCatching {
+        val req = JSONObject().apply {
+            put("username", username.trim())
+            put("password", password)
+            if (!email.isNullOrBlank()) put("email", email.trim())
+            if (!nickname.isNullOrBlank()) put("nickname", nickname.trim())
+            put("device_hash", getAnonymousDeviceHash(context))
+            put("device_name", getDeviceDisplayName())
+        }
+        val resp = postJson(context, "/api/auth/register", req, requireAuth = false)
+        persistAccountAndLicense(context, resp)
+    }
+
+    fun login(context: Context, username: String, password: String): Result<UserAccountState> = runCatching {
+        val req = JSONObject().apply {
+            put("username", username.trim())
+            put("password", password)
+            put("device_hash", getAnonymousDeviceHash(context))
+            put("device_name", getDeviceDisplayName())
+        }
+        val resp = postJson(context, "/api/auth/login", req, requireAuth = false)
+        persistAccountAndLicense(context, resp)
+    }
+
+    fun fetchMeAndSync(context: Context): Result<UserAccountState> = runCatching {
+        val dh = getAnonymousDeviceHash(context)
+        val dname = java.net.URLEncoder.encode(getDeviceDisplayName(), "UTF-8")
+        val resp = getJson(context, "/api/auth/me?device_hash=$dh&device_name=$dname", requireAuth = true)
+        persistAccountAndLicense(context, resp)
+    }
+
+    fun releaseCurrentDeviceSlot(context: Context): Result<UserAccountState> = runCatching {
+        val req = JSONObject().apply {
+            put("device_hash", getAnonymousDeviceHash(context))
+        }
+        val resp = postJson(context, "/api/devices/release-slot", req, requireAuth = true)
+        clearLocalLicense(context)
+        persistAccountAndLicense(context, resp)
+    }
+
+    fun claimSlotForCurrentDevice(context: Context, preferredSlot: String? = null): Result<UserAccountState> = runCatching {
+        val req = JSONObject().apply {
+            put("device_hash", getAnonymousDeviceHash(context))
+            put("device_name", getDeviceDisplayName())
+            if (!preferredSlot.isNullOrBlank()) put("preferred_slot", preferredSlot)
+        }
+        val resp = postJson(context, "/api/devices/claim-slot", req, requireAuth = true)
+        persistAccountAndLicense(context, resp)
+    }
+
+    fun forceReleaseDeviceSlot(context: Context, targetDeviceHash: String): Result<UserAccountState> = runCatching {
+        val req = JSONObject().apply {
+            put("target_device_hash", targetDeviceHash)
+        }
+        val resp = postJson(context, "/api/devices/force-release", req, requireAuth = true)
+        persistAccountAndLicense(context, resp)
+    }
+
+    fun updateEmail(context: Context, email: String): Result<String> = runCatching {
+        val req = JSONObject().apply { put("email", email.trim()) }
+        val resp = postJson(context, "/api/auth/email", req, requireAuth = true)
+        val saved = resp.optString("email", email.trim())
+        fetchMeAndSync(context)
+        saved
+    }
+
+    // -----------------------------------------------------------------------
+    // Sponsor Config, Leaderboard, Redemption, Nickname & History
+    // -----------------------------------------------------------------------
     private fun parseLeaderboardArray(arr: JSONArray?): List<LeaderboardEntry> {
         if (arr == null) return emptyList()
         val list = mutableListOf<LeaderboardEntry>()
@@ -228,26 +474,10 @@ object SponsorManager {
         return list
     }
 
-    /**
-     * Fetches sponsor card config + Top-3 leaderboard from the self-hosted server.
-     * Returns null immediately if no server URL is configured or if offline/unreachable.
-     */
     fun fetchRemoteSponsorConfig(context: Context): RemoteSponsorCard? {
-        val baseUrl = getServerBaseUrl(context)
-        if (baseUrl.isEmpty()) return null
+        if (getServerBaseUrl(context).isEmpty()) return null
         return try {
-            val conn = (URL("$baseUrl/api/sponsor/config").openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 2500
-                readTimeout = 2500
-            }
-            if (conn.responseCode != 200) {
-                conn.disconnect()
-                return null
-            }
-            val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            conn.disconnect()
-            val json = JSONObject(body)
+            val json = getJson(context, "/api/sponsor/config", requireAuth = false, timeoutMs = 2500)
             RemoteSponsorCard(
                 enabled = json.optBoolean("enabled", false),
                 monthlyCap = json.optInt("monthly_cap", SponsorConfig.DEFAULT_MONTHLY_CAP).coerceIn(1, 10),
@@ -265,144 +495,65 @@ object SponsorManager {
         }
     }
 
-    fun fetchLeaderboard(context: Context, limit: Int = 20): Result<LeaderboardResponse> {
-        return runCatching {
-            val baseUrl = getServerBaseUrl(context)
-            require(baseUrl.isNotEmpty()) { "尚未配置个人服务器地址" }
+    fun fetchLeaderboard(context: Context, limit: Int = 20): Result<LeaderboardResponse> = runCatching {
+        val json = getJson(context, "/api/sponsor/leaderboard?limit=$limit", requireAuth = false)
+        LeaderboardResponse(
+            totalSupporters = json.optInt("total_supporters", 0).coerceAtLeast(0),
+            leaderboard = parseLeaderboardArray(json.optJSONArray("leaderboard"))
+        )
+    }
 
-            val conn = (URL("$baseUrl/api/sponsor/leaderboard?limit=$limit").openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 4000
-                readTimeout = 4000
-            }
-            val respCode = conn.responseCode
-            val stream = if (respCode in 200..299) conn.inputStream else conn.errorStream
-            val respText = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
-            conn.disconnect()
-            if (respCode !in 200..299) error("获取排行榜失败（HTTP $respCode）")
+    fun updateNickname(context: Context, rawNickname: String): Result<String> = runCatching {
+        val clean = rawNickname.trim().take(20)
+        require(clean.isNotEmpty()) { "昵称不能为空" }
+        saveLocalNickname(context, clean)
 
-            val json = JSONObject(respText)
-            LeaderboardResponse(
-                totalSupporters = json.optInt("total_supporters", 0).coerceAtLeast(0),
-                leaderboard = parseLeaderboardArray(json.optJSONArray("leaderboard"))
+        if (!isLoggedIn(context)) {
+            error("已保存在本地，登录账号后自动同步至排行榜")
+        }
+        val resp = postJson(context, "/api/sponsor/nickname", JSONObject().apply { put("nickname", clean) }, requireAuth = true)
+        fetchMeAndSync(context)
+        resp.optString("nickname", clean)
+    }
+
+    fun activateCode(context: Context, rawCode: String, nickname: String? = null): Result<SupporterStatus> = runCatching {
+        val cleaned = rawCode.trim()
+        require(cleaned.length >= 6) { "请输入有效的激活码（CSR-XXXX-XXXX-XXXX）或爱发电订单号" }
+        require(isLoggedIn(context)) { "请先在「我的」页面注册或登录账号，再兑换激活码（注册即送 30 天免打扰！）" }
+
+        val isCode = cleaned.uppercase(Locale.US).startsWith("CSR-")
+        val path = if (isCode) "/api/license/activate" else "/api/sponsor/claim-by-order"
+
+        val req = JSONObject().apply {
+            if (isCode) put("code", cleaned.uppercase(Locale.US)) else put("order_no", cleaned)
+            put("device_hash", getAnonymousDeviceHash(context))
+            put("device_name", getDeviceDisplayName())
+            if (!nickname.isNullOrBlank()) put("nickname", nickname.trim().take(20))
+        }
+        val respJson = postJson(context, path, req, requireAuth = true)
+        val acct = persistAccountAndLicense(context, respJson)
+
+        val addedFen = respJson.optLong("added_amount_fen", 0L)
+        if (addedFen > 0L) {
+            appendLocalHistoryRecord(
+                context,
+                SponsorHistoryRecord(
+                    timestampSec = System.currentTimeMillis() / 1000L,
+                    maskedCode = if (isCode) "${cleaned.take(4)}****${cleaned.takeLast(4)}" else respJson.optString("claimed_code", cleaned.takeLast(6)),
+                    tier = if (acct.lifetimeSlotsTotal > 0) "LIFETIME" else "TIMED",
+                    amountFen = addedFen,
+                    cumulativeAfterFen = acct.totalAmountFen,
+                    source = if (isCode) "activation" else "order_claim"
+                )
             )
         }
-    }
-
-    fun updateNickname(context: Context, rawNickname: String): Result<String> {
-        return runCatching {
-            val clean = rawNickname.trim().take(20)
-            require(clean.isNotEmpty()) { "昵称不能为空" }
-            saveLocalNickname(context, clean)
-
-            val baseUrl = getServerBaseUrl(context)
-            require(baseUrl.isNotEmpty()) { "已保存在本地，配置服务器地址后自动同步至排行榜" }
-
-            val reqJson = JSONObject().apply {
-                put("device_hash", getAnonymousDeviceHash(context))
-                put("nickname", clean)
-            }.toString()
-
-            val conn = (URL("$baseUrl/api/sponsor/nickname").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 5000
-                readTimeout = 5000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            }
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(reqJson) }
-            val respCode = conn.responseCode
-            val stream = if (respCode in 200..299) conn.inputStream else conn.errorStream
-            val respText = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
-            conn.disconnect()
-            if (respCode !in 200..299) {
-                val detail = runCatching { JSONObject(respText).optString("detail") }.getOrNull()
-                error(detail?.takeIf { it.isNotBlank() } ?: "修改昵称失败（HTTP $respCode）")
-            }
-            clean
-        }
-    }
-
-    /**
-     * Redeems either:
-     *  - A license code (`CSR-XXXX-XXXX-XXXX`) via POST /api/license/activate
-     *  - An Afdian order number (fallback when card-stock runs out or for custom Red Packets)
-     *    via POST /api/sponsor/claim-by-order
-     * Verifies the returned ECDSA P-256 token and stores it locally for offline verification.
-     */
-    fun activateCode(context: Context, rawCode: String, nickname: String? = null): Result<SupporterStatus> {
-        return runCatching {
-            val cleaned = rawCode.trim()
-            require(cleaned.length >= 6) { "请输入有效的激活码（CSR-XXXX-XXXX-XXXX）或爱发电订单号" }
-
-            val baseUrl = getServerBaseUrl(context)
-            require(baseUrl.isNotEmpty()) { "尚未配置个人服务器地址（可在「我的 → 后端服务器地址」填入）" }
-
-            val isCode = cleaned.uppercase(Locale.US).startsWith("CSR-")
-            val endpoint = if (isCode) "$baseUrl/api/license/activate" else "$baseUrl/api/sponsor/claim-by-order"
-
-            val deviceHash = getAnonymousDeviceHash(context)
-            val chosenNick = nickname?.trim()?.take(20)?.takeIf { it.isNotEmpty() }
-                ?: sp(context).getString(KEY_LOCAL_NICKNAME, null)?.takeIf { it.isNotBlank() }
-
-            val reqJson = JSONObject().apply {
-                if (isCode) {
-                    put("code", cleaned.uppercase(Locale.US))
-                } else {
-                    put("order_no", cleaned)
-                }
-                put("device_hash", deviceHash)
-                if (!chosenNick.isNullOrEmpty()) {
-                    put("nickname", chosenNick)
-                }
-            }.toString()
-
-            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            }
-
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(reqJson) }
-            val respCode = conn.responseCode
-            val stream = if (respCode in 200..299) conn.inputStream else conn.errorStream
-            val respText = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
-            conn.disconnect()
-
-            if (respCode !in 200..299) {
-                val detail = runCatching { JSONObject(respText).optString("detail") }.getOrNull()
-                error(detail?.takeIf { it.isNotBlank() } ?: "激活失败（HTTP $respCode）")
-            }
-
-            val respJson = JSONObject(respText)
-            val token = respJson.optString("token", "")
-            require(token.contains(".")) { "服务器返回的凭证格式异常" }
-
-            val parsed = parseAndVerifyToken(context, token)
-                ?: error("凭证签名校验失败（请确认客户端公钥与服务器私钥匹配）")
-
-            sp(context).edit().putString(KEY_LICENSE_TOKEN, token).apply()
-            if (parsed.nickname.isNotBlank()) {
-                saveLocalNickname(context, parsed.nickname)
-            }
-            val addedFen = respJson.optLong("added_amount_fen", 0L)
-            if (addedFen > 0L) {
-                appendLocalHistoryRecord(
-                    context,
-                    SponsorHistoryRecord(
-                        timestampSec = System.currentTimeMillis() / 1000L,
-                        maskedCode = parsed.maskedCode,
-                        tier = respJson.optString("tier", parsed.tier),
-                        amountFen = addedFen,
-                        cumulativeAfterFen = parsed.totalAmountFen,
-                        source = if (isCode) "activation" else "order_claim"
-                    )
-                )
-            }
-            parsed
-        }
+        getSupporterStatus(context).copy(
+            totalAmountFen = acct.totalAmountFen,
+            celebrationLevel = acct.celebrationLevel,
+            levelTitle = acct.levelTitle,
+            nickname = acct.nickname,
+            lifetimeSlotsTotal = acct.lifetimeSlotsTotal
+        )
     }
 
     fun getLocalHistory(context: Context): List<SponsorHistoryRecord> {
@@ -431,9 +582,6 @@ object SponsorManager {
 
     private fun appendLocalHistoryRecord(context: Context, rec: SponsorHistoryRecord) {
         val existing = getLocalHistory(context).toMutableList()
-        if (rec.maskedCode.isNotEmpty() && existing.any { it.maskedCode == rec.maskedCode && it.amountFen == rec.amountFen }) {
-            return
-        }
         existing.add(0, rec)
         val arr = JSONArray()
         existing.take(100).forEach { r ->
@@ -451,27 +599,12 @@ object SponsorManager {
         sp(context).edit().putString(KEY_LOCAL_HISTORY, arr.toString()).apply()
     }
 
-    /**
-     * Fetches server-side sponsorship history for this device and merges with local offline cache.
-     */
     fun fetchSponsorHistory(context: Context): List<SponsorHistoryRecord> {
         val local = getLocalHistory(context)
-        val baseUrl = getServerBaseUrl(context)
-        if (baseUrl.isEmpty()) return local
+        if (!isLoggedIn(context) || getServerBaseUrl(context).isEmpty()) return local
         return try {
-            val dh = getAnonymousDeviceHash(context)
-            val conn = (URL("$baseUrl/api/sponsor/history?device_hash=$dh").openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 4000
-                readTimeout = 4000
-            }
-            if (conn.responseCode !in 200..299) {
-                conn.disconnect()
-                return local
-            }
-            val respText = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            conn.disconnect()
-            val arr = JSONObject(respText).optJSONArray("records") ?: return local
+            val resp = getJson(context, "/api/sponsor/history", requireAuth = true)
+            val arr = resp.optJSONArray("records") ?: return local
             val remote = mutableListOf<SponsorHistoryRecord>()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
@@ -486,7 +619,7 @@ object SponsorManager {
                     )
                 )
             }
-            if (remote.isNotEmpty()) remote else local
+            remote
         } catch (_: Throwable) {
             local
         }
@@ -497,10 +630,20 @@ object SponsorManager {
     }
 
     fun getSupporterStatus(context: Context): SupporterStatus {
+        val cached = getCachedAccount(context)
         val token = sp(context).getString(KEY_LICENSE_TOKEN, null)
-            ?: return SupporterStatus(isSupporter = false, nickname = getLocalNickname(context))
-        return parseAndVerifyToken(context, token)
-            ?: SupporterStatus(isSupporter = false, nickname = getLocalNickname(context))
+        if (token != null) {
+            val parsed = parseAndVerifyToken(context, token)
+            if (parsed != null) return parsed
+        }
+        return SupporterStatus(
+            isSupporter = false,
+            totalAmountFen = cached?.totalAmountFen ?: 0L,
+            celebrationLevel = cached?.celebrationLevel ?: 0,
+            levelTitle = cached?.levelTitle ?: "暖心支持者",
+            nickname = cached?.nickname ?: getLocalNickname(context),
+            lifetimeSlotsTotal = cached?.lifetimeSlotsTotal ?: 0
+        )
     }
 
     private fun parseAndVerifyToken(context: Context, token: String): SupporterStatus? {
@@ -510,7 +653,6 @@ object SponsorManager {
             val payloadB64 = parts[0]
             val sigB64 = parts[1]
 
-            // Verify ECDSA P-256 signature when PUBLIC_KEY_SPKI_B64 is embedded
             val pubKeyB64 = SponsorConfig.PUBLIC_KEY_SPKI_B64.trim()
             if (pubKeyB64.isNotEmpty()) {
                 val pubBytes = Base64.decode(pubKeyB64, Base64.DEFAULT)
@@ -535,47 +677,39 @@ object SponsorManager {
             }
 
             val tier = json.optString("tier", "QUARTERLY")
-            val totalFen = json.optLong(
-                "totalAmountFen",
-                when (tier) {
-                    "LIFETIME" -> 1000L
-                    "YEARLY" -> 300L
-                    else -> 100L
-                }
-            )
+            val totalFen = json.optLong("totalAmountFen", 0L)
             val celebLevel = json.optInt("celebrationLevel", computeCelebrationLevel(totalFen))
+            val slots = json.optInt("lifetimeSlots", (totalFen / LIFETIME_THRESHOLD_FEN).toInt())
             val nick = json.optString("nickname", getLocalNickname(context)).ifBlank { "热心朋友" }
 
             val expiresAt = json.optLong("expiresAt", 0L)
             val nowSec = System.currentTimeMillis() / 1000L
             if (expiresAt > 0L && nowSec > expiresAt) {
-                // Expired ad-free window, but still preserve cumulative amount record
                 return SupporterStatus(
                     isSupporter = false,
                     totalAmountFen = totalFen,
                     celebrationLevel = celebLevel,
                     levelTitle = levelTitle(celebLevel),
-                    nickname = nick
+                    nickname = nick,
+                    lifetimeSlotsTotal = slots
                 )
             }
 
-            val code = json.optString("code", "")
-            val masked = if (code.length >= 8) "${code.take(4)}****${code.takeLast(4)}" else code
             val tierLabel = when (tier) {
-                "LIFETIME" -> "永久免打扰赞助者"
-                "YEARLY" -> "年度免打扰赞助者"
-                else -> "季度免打扰赞助者"
+                "LIFETIME" -> "永久免打扰设备"
+                "YEARLY" -> "年度免打扰设备"
+                else -> "限时免打扰设备"
             }
             SupporterStatus(
                 isSupporter = true,
                 tier = tier,
                 tierLabel = tierLabel,
                 expiresAtSec = expiresAt,
-                maskedCode = masked,
                 totalAmountFen = totalFen,
                 celebrationLevel = celebLevel,
                 levelTitle = levelTitle(celebLevel),
-                nickname = nick
+                nickname = nick,
+                lifetimeSlotsTotal = slots
             )
         } catch (_: Throwable) {
             null

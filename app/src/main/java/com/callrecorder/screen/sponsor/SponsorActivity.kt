@@ -45,6 +45,21 @@ class SponsorActivity : AppCompatActivity() {
         loadLeaderboard()
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshStatusUi()
+        if (SponsorManager.isLoggedIn(this)) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                val res = SponsorManager.fetchMeAndSync(applicationContext)
+                if (res.isSuccess) {
+                    withContext(Dispatchers.Main) {
+                        refreshStatusUi()
+                    }
+                }
+            }
+        }
+    }
+
     private fun setupListeners() {
         binding.btnSponsorBack.setOnClickListener { finish() }
 
@@ -75,8 +90,9 @@ class SponsorActivity : AppCompatActivity() {
         binding.tvCumulativeTotal.text = getString(R.string.sponsor_cumulative_total, SponsorManager.formatYuan(totalFen))
 
         if (totalFen >= SponsorManager.LIFETIME_THRESHOLD_FEN) {
+            val lifetimeSlots = (totalFen / SponsorManager.LIFETIME_THRESHOLD_FEN).toInt()
             binding.tvHonorSubtitle.text =
-                "🎉 当前称号：${status.levelTitle}（Lv.${status.celebrationLevel}） · 已永久免打扰 · 昵称：${status.nickname}"
+                "🎉 当前称号：${status.levelTitle}（Lv.${status.celebrationLevel}） · 已解锁 $lifetimeSlots 台永久设备名额 · 昵称：${status.nickname}"
             val currentFloor = if (status.celebrationLevel <= 1) {
                 SponsorManager.LIFETIME_THRESHOLD_FEN
             } else {
@@ -89,18 +105,18 @@ class SponsorActivity : AppCompatActivity() {
             val remainFen = (nextFen - totalFen).coerceAtLeast(0L)
             val nextLevelTitle = SponsorManager.levelTitle(status.celebrationLevel + 1)
             binding.tvMilestoneHint.text =
-                "再累计 ${SponsorManager.formatYuan(remainFen)} 即可达到 ${SponsorManager.formatYuan(nextFen)}，点亮「$nextLevelTitle」勋章并解锁专属特效！"
+                "每累计 ¥10 自动 +1 台永久设备名额（当前 $lifetimeSlots 台）；再累计 ${SponsorManager.formatYuan(remainFen)} 达 ${SponsorManager.formatYuan(nextFen)} 可点亮「$nextLevelTitle」勋章！"
         } else {
             val remainFen = (SponsorManager.LIFETIME_THRESHOLD_FEN - totalFen).coerceAtLeast(0L)
             binding.tvHonorSubtitle.text = if (status.isSupporter) {
                 "❤️ 感谢支持！当前身份：${status.tierLabel} · 昵称：${status.nickname}"
             } else {
-                "所有核心功能完全免费开源；累计赞助满 ¥10 自动永久免打扰，每翻一倍点亮新勋章！"
+                "所有核心功能完全免费开源；注册即送 30 天免打扰，累计赞助每满 ¥10 解锁 1 台永久设备名额！"
             }
             binding.progressCumulative.max = SponsorManager.LIFETIME_THRESHOLD_FEN.toInt()
             binding.progressCumulative.progress = totalFen.toInt().coerceIn(0, SponsorManager.LIFETIME_THRESHOLD_FEN.toInt())
             binding.tvMilestoneHint.text =
-                "距离「永久免打扰（¥10）」还差 ${SponsorManager.formatYuan(remainFen)}（例：3 个面包 + 1 颗糖 = ¥10 自动永久）"
+                "距离「第 1 台永久免打扰名额（¥10）」还差 ${SponsorManager.formatYuan(remainFen)}（例：3 个面包 + 1 颗糖 = ¥10 自动永久）"
         }
 
         renderBadgeWall(totalFen)
@@ -267,6 +283,15 @@ class SponsorActivity : AppCompatActivity() {
     }
 
     private fun showActivateCodeDialog() {
+        if (!SponsorManager.isLoggedIn(this)) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("请先登录或注册账号")
+                .setMessage("为了确保你的赞助金额和永久设备名额（每满 ¥10 解锁 1 台手机，支持换机安全迁移）永久归属在你名下，请先返回「我的」页面注册或登录账号。\n\n🎁 新用户注册即自动获赠 30 天免打扰体验！")
+                .setPositiveButton("返回「我的」登录") { _, _ -> finish() }
+                .setNegativeButton("取消", null)
+                .show()
+            return
+        }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val pad = (20 * resources.displayMetrics.density).toInt()
