@@ -4,7 +4,10 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:paddingStart="14dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="8dp">
 
     <!-- Header -->
     <LinearLayout
@@ -23,7 +26,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/library_title"
-                android:textSize="24sp"
+                android:textSize="22sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -33,14 +36,14 @@
                 android:layout_marginTop="2dp"
                 android:alpha="0.72"
                 android:text="@string/library_loading"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnToggleMultiSelect"
             style="?attr/materialButtonOutlinedStyle"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="34dp"
             android:layout_marginEnd="6dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
@@ -56,7 +59,7 @@
             android:id="@+id/btnRefreshLibrary"
             style="?attr/materialButtonOutlinedStyle"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="34dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:maxLines="1"
@@ -68,12 +71,161 @@
             android:textSize="12sp" />
     </LinearLayout>
 
+    <!-- Search Bar (Filename / #Tag / Date / Operation) -->
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        app:cardCornerRadius="12dp"
+        app:cardElevation="0dp"
+        app:strokeColor="#22000000"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp">
+
+            <EditText
+                android:id="@+id/etLibrarySearch"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@null"
+                android:hint="🔍 搜索文件名、#标签、日期(2026-12) 或 压缩/剪辑/打码"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/btnClearSearch"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:gravity="center"
+                android:text="✕"
+                android:textSize="14sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Date Grouping & Sort Controls -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnToggleDateGroup"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:layout_marginEnd="6dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="📅 按日期分组：开"
+            android:textSize="11.5sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSortMode"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="⇅ 排序：最新优先"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <!-- Non-Blocking Background Media Process Banner -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardBgProcess"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="#1210B981"
+        app:cardCornerRadius="12dp"
+        app:cardElevation="0dp"
+        app:contentPadding="10dp"
+        app:strokeColor="#5510B981"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvBgProcessTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="后台处理中…"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCancelBgProcess"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="取消"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvBgProcessFile"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:alpha="0.75"
+                android:ellipsize="middle"
+                android:singleLine="true"
+                android:textSize="11sp" />
+
+            <ProgressBar
+                android:id="@+id/pbBgProcess"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:layout_marginTop="6dp"
+                android:max="100"
+                android:progress="0" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
     <!-- Multi-Select Action Bar (hidden until active) -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardMultiSelectBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:visibility="gone"
         app:cardCornerRadius="12dp"
         app:contentPadding="10dp">
@@ -184,11 +336,11 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Filter Chips (built-in + dynamic user custom tags) -->
+    <!-- User-Friendly Filter Chips (NO technical Plan A / Shizuku jargon) + Dynamic #Tag Chips -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="4dp"
         android:scrollbars="none">
 
         <com.google.android.material.chip.ChipGroup
@@ -204,52 +356,38 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:checked="true"
-                android:text="@string/library_filter_all" />
+                android:text="全部" />
 
             <com.google.android.material.chip.Chip
-                android:id="@+id/chipFilterReplay"
+                android:id="@+id/chipFilterPinned"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/library_filter_replay" />
+                android:text="📌 已置顶" />
 
             <com.google.android.material.chip.Chip
-                android:id="@+id/chipFilterAuto"
+                android:id="@+id/chipFilterHasTree"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/library_filter_auto" />
-
-            <com.google.android.material.chip.Chip
-                android:id="@+id/chipFilterManual"
-                style="@style/Widget.Material3.Chip.Filter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/library_filter_manual" />
-
-            <com.google.android.material.chip.Chip
-                android:id="@+id/chipFilterMerged"
-                style="@style/Widget.Material3.Chip.Filter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/library_filter_merged" />
+                android:text="🌳 含衍生版本" />
         </com.google.android.material.chip.ChipGroup>
     </HorizontalScrollView>
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="1dp"
         android:alpha="0.58"
-        android:text="@string/library_gesture_hint"
-        android:textSize="11sp" />
+        android:text="以录像组展示 · 点卡片展开操作或衍生树 · 右滑置顶 · 左滑快捷 · 长按完整菜单"
+        android:textSize="10.5sp" />
 
     <!-- Unmerged Raw Videos Quick Entry -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnManageRawVideos"
         style="?attr/materialButtonOutlinedStyle"
         android:layout_width="match_parent"
-        android:layout_height="38dp"
+        android:layout_height="36dp"
         android:layout_marginTop="6dp"
         android:text="@string/library_raw_entry"
         android:textSize="12sp"
@@ -267,12 +405,12 @@
         android:textSize="14sp"
         android:visibility="gone" />
 
-    <!-- Video List -->
+    <!-- Video Group List (with Date Section Headers) -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvVideos"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:layout_weight="1"
         android:clipToPadding="false"
         android:paddingBottom="16dp" />

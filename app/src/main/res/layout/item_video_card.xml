@@ -28,7 +28,7 @@
                 android:layout_marginEnd="6dp"
                 android:visibility="gone" />
 
-            <!-- Thumbnail + Duration Badge -->
+            <!-- Thumbnail + Badges -->
             <FrameLayout
                 android:layout_width="96dp"
                 android:layout_height="68dp">
@@ -72,7 +72,7 @@
                     android:textSize="10sp" />
             </FrameLayout>
 
-            <!-- Title + Meta + Custom Tags -->
+            <!-- Title + Meta + Group Lineage Summary + Custom Tags -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -98,20 +98,22 @@
                     android:textSize="12sp" />
 
                 <TextView
-                    android:id="@+id/tvModeTag"
+                    android:id="@+id/tvGroupBadge"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
-                    android:alpha="0.85"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:textSize="11sp" />
+                    android:textColor="#2563EB"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/tvCustomTags"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:textColor="#0D6E52"
                     android:textSize="11sp"
                     android:textStyle="bold"
@@ -129,7 +131,7 @@
                 android:textSize="14sp" />
         </LinearLayout>
 
-        <!-- Clean Single-Line Action Row (collapsed by default; expands on card tap) -->
+        <!-- Single-Node Quick Action Row (collapsed by default; expands on card tap for 1-node group) -->
         <LinearLayout
             android:id="@+id/layoutCardActions"
             android:layout_width="match_parent"
@@ -141,80 +143,142 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnPlay"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1.1"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:maxLines="1"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="4dp"
-                android:paddingTop="0dp"
-                android:paddingEnd="4dp"
-                android:paddingBottom="0dp"
-                android:singleLine="true"
-                android:text="@string/library_btn_play"
-                android:textSize="12sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnShare"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:paddingStart="4dp"
-                android:paddingTop="0dp"
-                android:paddingEnd="4dp"
-                android:paddingBottom="0dp"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
                 android:singleLine="true"
-                android:text="@string/library_btn_share"
-                android:textSize="12sp" />
+                android:text="播放"
+                android:textSize="11.5sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnCompress"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:paddingStart="4dp"
-                android:paddingTop="0dp"
-                android:paddingEnd="4dp"
-                android:paddingBottom="0dp"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
                 android:singleLine="true"
                 android:text="压缩"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnTrim"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
+                android:singleLine="true"
+                android:text="剪辑"
+                android:textSize="11.5sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnMosaic"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
+                android:singleLine="true"
+                android:text="打码"
+                android:textSize="11.5sp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnMore"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="34dp"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:paddingStart="4dp"
-                android:paddingTop="0dp"
-                android:paddingEnd="4dp"
-                android:paddingBottom="0dp"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
                 android:singleLine="true"
-                android:text="@string/library_btn_more"
-                android:textSize="12sp" />
+                android:text="更多"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+        <!-- Multi-Node Group Expandable Panel (Tree View / List View switchable) -->
+        <LinearLayout
+            android:id="@+id/layoutGroupTreePanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginBottom="8dp"
+                android:background="#1A000000" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingBottom="6dp">
+
+                <TextView
+                    android:id="@+id/tvTreePanelTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="录像组节点"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnToggleTreeListMode"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="🌳 树状视图"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/containerTreeNodes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
         </LinearLayout>
 
     </LinearLayout>

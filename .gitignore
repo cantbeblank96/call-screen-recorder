@@ -12,6 +12,7 @@ server/__pycache__/
 
 # Gradle & Android Studio
 .gradle/
+.kotlin/
 .idea/
 *.iml
 local.properties

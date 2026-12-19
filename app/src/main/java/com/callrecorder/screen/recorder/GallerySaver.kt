@@ -171,6 +171,69 @@ object GallerySaver {
         }
     }
 
+    fun listSavedAudios(context: Context, limit: Int = 150): List<SavedVideoItem> {
+        val result = mutableListOf<SavedVideoItem>()
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.SIZE,
+            MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.RELATIVE_PATH
+        )
+        val selection = "${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?"
+        val selectionArgs = arrayOf("%Music/CallScreenRecorder%")
+        val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+        try {
+            context.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                selectionArgs,
+                sortOrder
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                val relCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                while (cursor.moveToNext() && result.size < limit) {
+                    val id = cursor.getLong(idCol)
+                    val uri = Uri.withAppendedPath(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id.toString())
+                    val rel = if (relCol >= 0) cursor.getString(relCol) ?: "Music/CallScreenRecorder/" else "Music/CallScreenRecorder/"
+                    result.add(
+                        SavedVideoItem(
+                            id = id,
+                            uri = uri,
+                            displayName = cursor.getString(nameCol) ?: "audio.m4a",
+                            sizeBytes = cursor.getLong(sizeCol),
+                            dateAddedSec = cursor.getLong(dateCol),
+                            durationMs = cursor.getLong(durCol),
+                            relativePath = rel,
+                            resolution = ""
+                        )
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return result
+    }
+
+    fun renameMedia(context: Context, uri: Uri, newBaseName: String, isAudio: Boolean = false): Boolean {
+        val ext = if (isAudio) ".m4a" else ".mp4"
+        val clean = newBaseName.trim().removeSuffix(".mp4").removeSuffix(".m4a")
+        if (clean.isEmpty()) return false
+        return try {
+            val col = if (isAudio) MediaStore.Audio.Media.DISPLAY_NAME else MediaStore.Video.Media.DISPLAY_NAME
+            val values = ContentValues().apply { put(col, "$clean$ext") }
+            context.contentResolver.update(uri, values, null, null) > 0
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun renameVideo(context: Context, uri: Uri, newBaseName: String): Boolean {
         val clean = newBaseName.trim().removeSuffix(".mp4")
         if (clean.isEmpty()) return false

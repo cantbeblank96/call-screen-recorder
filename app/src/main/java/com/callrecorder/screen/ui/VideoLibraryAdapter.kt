@@ -2,17 +2,25 @@ package com.callrecorder.screen.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.callrecorder.screen.R
+import com.callrecorder.screen.databinding.ItemDateHeaderBinding
 import com.callrecorder.screen.databinding.ItemVideoCardBinding
-import com.callrecorder.screen.recorder.SavedVideoItem
-import com.callrecorder.screen.recorder.VideoMetaStore
+import com.callrecorder.screen.recorder.NodeOpType
+import com.callrecorder.screen.recorder.VideoGroup
+import com.callrecorder.screen.recorder.VideoNode
+import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -21,176 +29,405 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+sealed class LibraryListRow {
+    data class DateHeader(val label: String, val groupCount: Int, val totalMb: Double) : LibraryListRow()
+    data class GroupRow(val group: VideoGroup) : LibraryListRow()
+}
+
 class VideoLibraryAdapter(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val onPlay: (SavedVideoItem) -> Unit,
-    private val onShare: (SavedVideoItem) -> Unit,
-    private val onCompress: (SavedVideoItem) -> Unit,
-    private val onOpenMenu: (SavedVideoItem) -> Unit,
+    private val onPlayNode: (VideoNode) -> Unit,
+    private val onCompressNode: (VideoNode) -> Unit,
+    private val onTrimNode: (VideoNode) -> Unit,
+    private val onMosaicNode: (VideoNode) -> Unit,
+    private val onOpenNodeMenu: (VideoGroup, VideoNode, Int) -> Unit,
+    private val onPurgeEmptyNode: (VideoNode) -> Unit,
     private val onSelectionChanged: (Int) -> Unit
-) : RecyclerView.Adapter<VideoLibraryAdapter.VideoViewHolder>() {
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    private var items: List<SavedVideoItem> = emptyList()
+    companion object {
+        private const val TYPE_DATE_HEADER = 0
+        private const val TYPE_VIDEO_GROUP = 1
+    }
+
+    private var rows: List<LibraryListRow> = emptyList()
     private val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
-    private val thumbCache = object : LruCache<Long, Bitmap>(28) {}
+    private val thumbCache = object : LruCache<Long, Bitmap>(32) {}
 
     var isMultiSelectMode: Boolean = false
         private set
 
-    private val selectedIds = LinkedHashSet<Long>()
-    private var expandedVideoId: Long? = null
+    /** Per-group expansion state (keyed by rootNode.nodeId) and tree-vs-list display toggle. */
+    private val selectedGroupRootIds = LinkedHashSet<String>()
+    private var expandedGroupRootId: String? = null
+    private var showTreeStructure: Boolean = true
 
-    fun submitList(newItems: List<SavedVideoItem>) {
-        items = newItems
-        val validIds = newItems.map { it.id }.toSet()
-        selectedIds.retainAll(validIds)
-        if (expandedVideoId != null && expandedVideoId !in validIds) {
-            expandedVideoId = null
+    fun submitRows(newRows: List<LibraryListRow>) {
+        rows = newRows
+        val validRootIds = newRows.mapNotNull { (it as? LibraryListRow.GroupRow)?.group?.rootNode?.nodeId }.toSet()
+        selectedGroupRootIds.retainAll(validRootIds)
+        if (expandedGroupRootId != null && expandedGroupRootId !in validRootIds) {
+            expandedGroupRootId = null
         }
         notifyDataSetChanged()
-        onSelectionChanged(selectedIds.size)
+        onSelectionChanged(selectedGroupRootIds.size)
     }
 
-    fun getItemAt(position: Int): SavedVideoItem? = items.getOrNull(position)
+    fun getGroupAt(position: Int): VideoGroup? = (rows.getOrNull(position) as? LibraryListRow.GroupRow)?.group
 
-    fun setMultiSelectMode(enabled: Boolean, initialSelectedId: Long? = null) {
+    fun isGroupRow(position: Int): Boolean = rows.getOrNull(position) is LibraryListRow.GroupRow
+
+    fun setMultiSelectMode(enabled: Boolean, initialRootId: String? = null) {
         isMultiSelectMode = enabled
-        selectedIds.clear()
+        selectedGroupRootIds.clear()
         if (enabled) {
-            expandedVideoId = null
-            if (initialSelectedId != null) {
-                selectedIds.add(initialSelectedId)
-            }
+            expandedGroupRootId = null
+            if (initialRootId != null) selectedGroupRootIds.add(initialRootId)
         }
         notifyDataSetChanged()
-        onSelectionChanged(selectedIds.size)
+        onSelectionChanged(selectedGroupRootIds.size)
     }
 
     fun toggleSelectAll() {
-        if (selectedIds.size == items.size) {
-            selectedIds.clear()
+        val allRootIds = rows.mapNotNull { (it as? LibraryListRow.GroupRow)?.group?.rootNode?.nodeId }
+        if (selectedGroupRootIds.size == allRootIds.size) {
+            selectedGroupRootIds.clear()
         } else {
-            selectedIds.clear()
-            selectedIds.addAll(items.map { it.id })
+            selectedGroupRootIds.clear()
+            selectedGroupRootIds.addAll(allRootIds)
         }
         notifyDataSetChanged()
-        onSelectionChanged(selectedIds.size)
+        onSelectionChanged(selectedGroupRootIds.size)
     }
 
-    fun getSelectedItems(): List<SavedVideoItem> {
-        return items.filter { it.id in selectedIds }
+    fun getSelectedGroups(): List<VideoGroup> {
+        return rows.mapNotNull { (it as? LibraryListRow.GroupRow)?.group }
+            .filter { it.rootNode.nodeId in selectedGroupRootIds }
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VideoViewHolder {
-        val binding = ItemVideoCardBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return VideoViewHolder(binding)
+    override fun getItemViewType(position: Int): Int = when (rows[position]) {
+        is LibraryListRow.DateHeader -> TYPE_DATE_HEADER
+        is LibraryListRow.GroupRow -> TYPE_VIDEO_GROUP
     }
 
-    override fun onBindViewHolder(holder: VideoViewHolder, position: Int) {
-        holder.bind(items[position])
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return if (viewType == TYPE_DATE_HEADER) {
+            DateHeaderVH(ItemDateHeaderBinding.inflate(inflater, parent, false))
+        } else {
+            GroupVH(ItemVideoCardBinding.inflate(inflater, parent, false))
+        }
     }
 
-    override fun getItemCount(): Int = items.size
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (val row = rows[position]) {
+            is LibraryListRow.DateHeader -> (holder as DateHeaderVH).bind(row)
+            is LibraryListRow.GroupRow -> (holder as GroupVH).bind(row.group)
+        }
+    }
 
-    inner class VideoViewHolder(private val b: ItemVideoCardBinding) : RecyclerView.ViewHolder(b.root) {
+    override fun getItemCount(): Int = rows.size
 
-        fun bind(item: SavedVideoItem) {
-            val pinned = VideoMetaStore.isPinned(context, item.id)
-            val tags = VideoMetaStore.getTags(context, item.id)
+    inner class DateHeaderVH(private val b: ItemDateHeaderBinding) : RecyclerView.ViewHolder(b.root) {
+        fun bind(row: LibraryListRow.DateHeader) {
+            b.tvDateHeaderTitle.text = row.label
+            b.tvDateHeaderMeta.text = "${row.groupCount} 组 · %.1f MB".format(row.totalMb)
+        }
+    }
 
-            b.tvVideoTitle.text = item.displayName
-            val sizeMb = item.sizeBytes / (1024.0 * 1024.0)
-            val dateStr = dateFmt.format(Date(item.dateAddedSec * 1000L))
-            b.tvVideoMeta.text = "$dateStr · ${"%.1f".format(sizeMb)} MB"
+    inner class GroupVH(private val b: ItemVideoCardBinding) : RecyclerView.ViewHolder(b.root) {
 
-            val sec = (item.durationMs / 1000L).coerceAtLeast(0L)
-            b.tvDurationBadge.text = String.format("%02d:%02d", sec / 60, sec % 60)
-            b.tvPinnedBadge.visibility = if (pinned) View.VISIBLE else View.GONE
+        private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
 
-            b.tvModeTag.text = when {
-                item.displayName.contains("Replay", ignoreCase = true) -> context.getString(R.string.library_tag_replay)
-                item.displayName.contains("Auto", ignoreCase = true) -> context.getString(R.string.library_tag_auto)
-                item.displayName.contains("Merged", ignoreCase = true) -> context.getString(R.string.library_tag_merged)
-                item.displayName.contains("RawScreen", ignoreCase = true) -> context.getString(R.string.library_tag_raw)
-                else -> context.getString(R.string.library_tag_shizuku)
+        fun bind(group: VideoGroup) {
+            val root = group.rootNode
+            val isMultiNodeGroup = group.totalNodeCount > 1 || root.isEmptyNode
+            val isExpanded = !isMultiSelectMode && (expandedGroupRootId == root.nodeId)
+
+            b.tvVideoTitle.text = if (root.isEmptyNode) {
+                "[空根节点] ${root.displayName}"
+            } else {
+                root.displayName
+            }
+            b.tvVideoTitle.alpha = if (root.isEmptyNode) 0.72f else 1.0f
+
+            val sizeMb = group.totalLiveSizeBytes / (1024.0 * 1024.0)
+            val dateStr = dateFmt.format(Date(group.sortTimestampSec * 1000L))
+            val resHint = root.resolution.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""
+            b.tvVideoMeta.text = "$dateStr · %.1f MB$resHint".format(sizeMb)
+
+            val sec = (group.maxDurationMs / 1000L).coerceAtLeast(0L)
+            b.tvDurationBadge.text = if (root.isAudio && group.totalNodeCount == 1) {
+                "M4A ${String.format("%02d:%02d", sec / 60, sec % 60)}"
+            } else {
+                String.format("%02d:%02d", sec / 60, sec % 60)
+            }
+            b.tvPinnedBadge.visibility = if (group.isPinned) View.VISIBLE else View.GONE
+
+            // Derivative group badge (NO technical Plan A / Shizuku labels!)
+            if (isMultiNodeGroup) {
+                val ops = group.flatNodes.drop(1).map { it.opType.badgeLabel }.distinct().joinToString("/")
+                val badgeText = when {
+                    root.isEmptyNode && group.totalNodeCount == 1 -> "⬜ 空节点（原文件已删除，无子节点 · 可彻底删除）"
+                    root.isEmptyNode -> "🌳 共 ${group.totalNodeCount} 个节点 · 根文件已删（含 $ops）"
+                    else -> "🌳 录像组 · 共 ${group.totalNodeCount} 个节点（含 $ops）"
+                }
+                b.tvGroupBadge.text = badgeText
+                b.tvGroupBadge.setTextColor(if (root.isEmptyNode) Color.parseColor("#B45309") else Color.parseColor("#2563EB"))
+                b.tvGroupBadge.visibility = View.VISIBLE
+            } else if (root.opType != NodeOpType.ORIGINAL) {
+                b.tvGroupBadge.text = "${opEmoji(root.opType)} ${root.opType.badgeLabel}${if (root.opDetail.isNotEmpty()) " · ${root.opDetail}" else ""}"
+                b.tvGroupBadge.setTextColor(Color.parseColor("#2563EB"))
+                b.tvGroupBadge.visibility = View.VISIBLE
+            } else {
+                b.tvGroupBadge.visibility = View.GONE
             }
 
-            if (tags.isNotEmpty()) {
+            if (group.groupTags.isNotEmpty()) {
                 b.tvCustomTags.visibility = View.VISIBLE
-                b.tvCustomTags.text = tags.joinToString("  ") { "#$it" }
+                b.tvCustomTags.text = group.groupTags.joinToString("  ") { "#$it" }
             } else {
                 b.tvCustomTags.visibility = View.GONE
             }
 
-            // Multi-select & default-collapsed action bar state
-            val isExpanded = !isMultiSelectMode && (expandedVideoId == item.id)
+            // Multi-select & expand chevron
             b.cbSelect.visibility = if (isMultiSelectMode) View.VISIBLE else View.GONE
             b.tvExpandChevron.visibility = if (isMultiSelectMode) View.GONE else View.VISIBLE
             b.tvExpandChevron.text = if (isExpanded) "▴" else "▾"
-            b.layoutCardActions.visibility = if (isExpanded) View.VISIBLE else View.GONE
             b.cbSelect.setOnCheckedChangeListener(null)
-            b.cbSelect.isChecked = item.id in selectedIds
+            b.cbSelect.isChecked = root.nodeId in selectedGroupRootIds
             b.cbSelect.setOnCheckedChangeListener { _, checked ->
-                if (checked) selectedIds.add(item.id) else selectedIds.remove(item.id)
-                onSelectionChanged(selectedIds.size)
+                if (checked) selectedGroupRootIds.add(root.nodeId) else selectedGroupRootIds.remove(root.nodeId)
+                onSelectionChanged(selectedGroupRootIds.size)
             }
 
-            // Async thumbnail
-            b.ivThumb.tag = item.id
-            val cached = thumbCache.get(item.id)
-            if (cached != null) {
-                b.ivThumb.setImageBitmap(cached)
-            } else {
-                b.ivThumb.setImageDrawable(null)
-                scope.launch(Dispatchers.IO) {
-                    val bmp = loadVideoThumbnail(item)
-                    if (bmp != null) {
-                        thumbCache.put(item.id, bmp)
-                        withContext(Dispatchers.Main) {
-                            if (b.ivThumb.tag == item.id) {
-                                b.ivThumb.setImageBitmap(bmp)
+            // Thumbnail (root video, or first live video child if root is empty)
+            val thumbNode = group.thumbVideoNode
+            b.ivThumb.tag = thumbNode?.mediaStoreId
+            if (thumbNode?.mediaStoreId != null && thumbNode.parsedUri() != null) {
+                val msId = thumbNode.mediaStoreId
+                val cached = thumbCache.get(msId)
+                if (cached != null) {
+                    b.ivThumb.setImageBitmap(cached)
+                } else {
+                    b.ivThumb.setImageDrawable(null)
+                    scope.launch(Dispatchers.IO) {
+                        val bmp = loadVideoThumbnail(thumbNode)
+                        if (bmp != null) {
+                            thumbCache.put(msId, bmp)
+                            withContext(Dispatchers.Main) {
+                                if (b.ivThumb.tag == msId) {
+                                    b.ivThumb.setImageBitmap(bmp)
+                                }
                             }
                         }
                     }
                 }
+            } else {
+                b.ivThumb.setImageDrawable(null)
+            }
+
+            // Expanded panel: single live video -> quick action bar; multi-node or empty -> Tree/List view!
+            if (isExpanded && !isMultiNodeGroup) {
+                b.layoutCardActions.visibility = View.VISIBLE
+                b.layoutGroupTreePanel.visibility = View.GONE
+                val isAudio = root.isAudio
+                b.btnCompress.visibility = if (isAudio) View.GONE else View.VISIBLE
+                b.btnTrim.visibility = if (isAudio) View.GONE else View.VISIBLE
+                b.btnMosaic.visibility = if (isAudio) View.GONE else View.VISIBLE
+                b.btnPlay.setOnClickListener { onPlayNode(root) }
+                b.btnCompress.setOnClickListener { onCompressNode(root) }
+                b.btnTrim.setOnClickListener { onTrimNode(root) }
+                b.btnMosaic.setOnClickListener { onMosaicNode(root) }
+                b.btnMore.setOnClickListener { onOpenNodeMenu(group, root, 0) }
+            } else if (isExpanded) {
+                b.layoutCardActions.visibility = View.GONE
+                b.layoutGroupTreePanel.visibility = View.VISIBLE
+                b.tvTreePanelTitle.text = "录像组节点（共 ${group.totalNodeCount} 个 · 有效文件 ${group.liveFileCount} 个）"
+                b.btnToggleTreeListMode.text = if (showTreeStructure) "🌳 树状视图" else "📋 列表视图"
+                b.btnToggleTreeListMode.setOnClickListener {
+                    showTreeStructure = !showTreeStructure
+                    notifyDataSetChanged()
+                }
+                renderGroupNodes(group)
+            } else {
+                b.layoutCardActions.visibility = View.GONE
+                b.layoutGroupTreePanel.visibility = View.GONE
             }
 
             b.root.setOnClickListener {
                 if (isMultiSelectMode) {
-                    if (item.id in selectedIds) selectedIds.remove(item.id) else selectedIds.add(item.id)
-                    b.cbSelect.isChecked = item.id in selectedIds
-                    onSelectionChanged(selectedIds.size)
+                    if (root.nodeId in selectedGroupRootIds) selectedGroupRootIds.remove(root.nodeId)
+                    else selectedGroupRootIds.add(root.nodeId)
+                    b.cbSelect.isChecked = root.nodeId in selectedGroupRootIds
+                    onSelectionChanged(selectedGroupRootIds.size)
                 } else {
-                    val prevId = expandedVideoId
-                    expandedVideoId = if (prevId == item.id) null else item.id
-                    if (prevId != null && prevId != item.id) {
-                        val prevIdx = items.indexOfFirst { it.id == prevId }
-                        if (prevIdx >= 0) notifyItemChanged(prevIdx)
-                    }
-                    val curIdx = bindingAdapterPosition
-                    if (curIdx >= 0) notifyItemChanged(curIdx) else notifyDataSetChanged()
+                    expandedGroupRootId = if (expandedGroupRootId == root.nodeId) null else root.nodeId
+                    notifyDataSetChanged()
                 }
             }
             b.root.setOnLongClickListener {
                 if (!isMultiSelectMode) {
-                    onOpenMenu(item)
+                    val rootChildren = group.treeEntries.firstOrNull()?.childCount ?: 0
+                    onOpenNodeMenu(group, root, rootChildren)
                 }
                 true
             }
-            b.btnPlay.setOnClickListener { onPlay(item) }
-            b.btnShare.setOnClickListener { onShare(item) }
-            b.btnCompress.setOnClickListener { onCompress(item) }
-            b.btnMore.setOnClickListener { onOpenMenu(item) }
         }
 
-        private fun loadVideoThumbnail(item: SavedVideoItem): Bitmap? {
+        private fun renderGroupNodes(group: VideoGroup) {
+            b.containerTreeNodes.removeAllViews()
+            val entries = group.treeEntries
+            for (entry in entries) {
+                val node = entry.node
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(4), dp(6), dp(2), dp(6))
+                    setBackgroundColor(
+                        if (node.isEmptyNode) Color.parseColor("#0C000000") else Color.TRANSPARENT
+                    )
+                }
+
+                // Tree branch prefix in Tree View mode
+                if (showTreeStructure && entry.treePrefix.isNotEmpty()) {
+                    val tvBranch = TextView(context).apply {
+                        text = entry.treePrefix
+                        typeface = Typeface.MONOSPACE
+                        textSize = 11.5f
+                        setTextColor(Color.parseColor("#64748B"))
+                    }
+                    row.addView(tvBranch)
+                }
+
+                val infoCol = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+
+                val badge = if (node.isEmptyNode) "⬜ 空节点" else "${opEmoji(node.opType)} ${node.opType.badgeLabel}"
+                val titleLine = TextView(context).apply {
+                    text = "[$badge] ${node.displayName}"
+                    textSize = 12.5f
+                    paint.isFakeBoldText = !node.isEmptyNode
+                    alpha = if (node.isEmptyNode) 0.58f else 0.95f
+                    maxLines = 1
+                }
+
+                val subText = if (node.isEmptyNode) {
+                    if (entry.childCount > 0) {
+                        "原文件已删除 · 下含 ${entry.childCount} 个子节点（不可彻底删除）"
+                    } else {
+                        "原文件已删除 · 无子节点（可彻底删除此空节点）"
+                    }
+                } else {
+                    val mb = node.sizeBytes / (1024.0 * 1024.0)
+                    val detail = node.opDetail.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""
+                    val dur = (node.durationMs / 1000L).coerceAtLeast(0L)
+                    val durStr = if (dur > 0L) " · ${String.format("%02d:%02d", dur / 60, dur % 60)}" else ""
+                    "%.2f MB$durStr$detail".format(mb)
+                }
+                val subLine = TextView(context).apply {
+                    text = subText
+                    textSize = 11f
+                    alpha = 0.68f
+                    maxLines = 1
+                }
+                infoCol.addView(titleLine)
+                infoCol.addView(subLine)
+                row.addView(infoCol)
+
+                if (node.isEmptyNode) {
+                    if (entry.childCount == 0) {
+                        val btnPurge = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                            text = "删除空节点"
+                            textSize = 10.5f
+                            setTextColor(Color.parseColor("#DC2626"))
+                            minWidth = 0
+                            minHeight = 0
+                            insetTop = 0
+                            insetBottom = 0
+                            setPadding(dp(8), 0, dp(8), 0)
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)).apply {
+                                marginStart = dp(4)
+                            }
+                            setOnClickListener { onPurgeEmptyNode(node) }
+                        }
+                        row.addView(btnPurge)
+                    } else {
+                        val btnInfo = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                            text = "⋯"
+                            textSize = 12f
+                            minWidth = 0
+                            minHeight = 0
+                            insetTop = 0
+                            insetBottom = 0
+                            setPadding(dp(8), 0, dp(8), 0)
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)).apply {
+                                marginStart = dp(4)
+                            }
+                            setOnClickListener { onOpenNodeMenu(group, node, entry.childCount) }
+                        }
+                        row.addView(btnInfo)
+                    }
+                } else {
+                    val btnPlaySmall = MaterialButton(context).apply {
+                        text = "播放"
+                        textSize = 10.5f
+                        minWidth = 0
+                        minHeight = 0
+                        insetTop = 0
+                        insetBottom = 0
+                        setPadding(dp(8), 0, dp(8), 0)
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)).apply {
+                            marginStart = dp(4)
+                        }
+                        setOnClickListener { onPlayNode(node) }
+                    }
+                    val btnNodeMore = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                        text = "操作"
+                        textSize = 10.5f
+                        minWidth = 0
+                        minHeight = 0
+                        insetTop = 0
+                        insetBottom = 0
+                        setPadding(dp(8), 0, dp(8), 0)
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)).apply {
+                            marginStart = dp(4)
+                        }
+                        setOnClickListener { onOpenNodeMenu(group, node, entry.childCount) }
+                    }
+                    row.addView(btnPlaySmall)
+                    row.addView(btnNodeMore)
+                }
+
+                row.setOnClickListener {
+                    if (!node.isEmptyNode) onPlayNode(node) else onOpenNodeMenu(group, node, entry.childCount)
+                }
+                row.setOnLongClickListener {
+                    onOpenNodeMenu(group, node, entry.childCount)
+                    true
+                }
+
+                b.containerTreeNodes.addView(row)
+            }
+        }
+
+        private fun opEmoji(op: NodeOpType): String = when (op) {
+            NodeOpType.ORIGINAL -> "🎬"
+            NodeOpType.COMPRESS -> "🗜️"
+            NodeOpType.TRIM -> "✂️"
+            NodeOpType.MOSAIC -> "🔲"
+            NodeOpType.AUDIO -> "🔊"
+        }
+
+        private fun loadVideoThumbnail(node: VideoNode): Bitmap? {
+            val u = node.parsedUri() ?: return null
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    context.contentResolver.loadThumbnail(item.uri, Size(240, 170), null)
-                } else {
-                    null
-                }
+                    context.contentResolver.loadThumbnail(u, Size(240, 170), null)
+                } else null
             } catch (_: Throwable) {
                 null
             }

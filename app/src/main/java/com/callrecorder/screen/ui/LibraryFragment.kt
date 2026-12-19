@@ -10,13 +10,14 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
@@ -29,34 +30,51 @@ import androidx.recyclerview.widget.RecyclerView
 import com.callrecorder.screen.MainActivity
 import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.FragmentLibraryBinding
+import com.callrecorder.screen.mux.MediaProcessJob
+import com.callrecorder.screen.mux.MediaProcessService
+import com.callrecorder.screen.mux.MediaProcessStateHolder
+import com.callrecorder.screen.mux.ProcessJobKind
 import com.callrecorder.screen.mux.TranscodePreset
-import com.callrecorder.screen.mux.VideoTranscoder
 import com.callrecorder.screen.recorder.AppSettings
+import com.callrecorder.screen.recorder.DeleteNodeOutcome
 import com.callrecorder.screen.recorder.GallerySaver
 import com.callrecorder.screen.recorder.RawVideoRecord
 import com.callrecorder.screen.recorder.RecorderStateHolder
-import com.callrecorder.screen.recorder.SavedVideoItem
+import com.callrecorder.screen.recorder.VideoGroup
 import com.callrecorder.screen.recorder.VideoMetaStore
+import com.callrecorder.screen.recorder.VideoNode
+import com.callrecorder.screen.recorder.VideoTreeStore
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
 
 class LibraryFragment : Fragment() {
+
+    private enum class SortMode(val label: String) {
+        NEWEST("最新优先"),
+        LARGEST("体积最大优先"),
+        LONGEST("时长最长优先")
+    }
 
     private var _binding: FragmentLibraryBinding? = null
     private val binding get() = _binding!!
 
     private lateinit var adapter: VideoLibraryAdapter
-    private var allVideos: List<SavedVideoItem> = emptyList()
+    private var allGroups: List<VideoGroup> = emptyList()
     private var currentFilterKey: String = "ALL"
+    private var searchQuery: String = ""
+    private var groupByDate: Boolean = true
+    private var sortMode: SortMode = SortMode.NEWEST
+    private var lastHandledProcessEventId: Long = 0L
 
     private val hostActivity get() = requireActivity() as MainActivity
 
@@ -74,10 +92,12 @@ class LibraryFragment : Fragment() {
         adapter = VideoLibraryAdapter(
             context = requireContext(),
             scope = viewLifecycleOwner.lifecycleScope,
-            onPlay = ::playVideo,
-            onShare = ::shareVideo,
-            onCompress = ::showCompressConvertDialog,
-            onOpenMenu = ::showVideoBottomMenu,
+            onPlayNode = ::playNode,
+            onCompressNode = ::showCompressConvertDialog,
+            onTrimNode = ::openTrimDialog,
+            onMosaicNode = ::openMosaicEditor,
+            onOpenNodeMenu = ::showNodeBottomMenu,
+            onPurgeEmptyNode = ::confirmPurgeEmptyNode,
             onSelectionChanged = { count ->
                 if (_binding != null) {
                     binding.tvSelectedCount.text = getString(R.string.library_selected_count, count)
@@ -89,32 +109,73 @@ class LibraryFragment : Fragment() {
         attachSwipeGestures()
 
         binding.btnRefreshLibrary.setOnClickListener { loadVideos() }
-        binding.btnToggleMultiSelect.setOnClickListener {
-            setMultiSelect(!adapter.isMultiSelectMode)
-        }
+        binding.btnToggleMultiSelect.setOnClickListener { setMultiSelect(!adapter.isMultiSelectMode) }
         binding.btnExitMultiSelect.setOnClickListener { setMultiSelect(false) }
         binding.btnSelectAll.setOnClickListener { adapter.toggleSelectAll() }
         binding.btnBatchTag.setOnClickListener { showBatchTagDialog() }
         binding.btnBatchShare.setOnClickListener { batchShareSelected() }
         binding.btnBatchDelete.setOnClickListener { confirmBatchDelete() }
 
+        // Live search by text / #tag / date / opType
+        binding.etLibrarySearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchQuery = s?.toString()?.trim().orEmpty()
+                binding.btnClearSearch.visibility = if (searchQuery.isEmpty()) View.GONE else View.VISIBLE
+                applyFilterAndBuildRows()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        binding.btnClearSearch.setOnClickListener {
+            binding.etLibrarySearch.setText("")
+        }
+
+        // Date grouping toggle
+        binding.btnToggleDateGroup.setOnClickListener {
+            groupByDate = !groupByDate
+            binding.btnToggleDateGroup.text = if (groupByDate) "📅 按日期分组：开" else "📅 按日期分组：关"
+            applyFilterAndBuildRows()
+        }
+
+        // Sort mode picker
+        binding.btnSortMode.setOnClickListener {
+            val modes = SortMode.entries
+            val cur = modes.indexOf(sortMode).coerceAtLeast(0)
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("选择排序方式")
+                .setSingleChoiceItems(modes.map { it.label }.toTypedArray(), cur) { d, which ->
+                    sortMode = modes[which]
+                    binding.btnSortMode.text = "⇅ 排序：${sortMode.label}"
+                    applyFilterAndBuildRows()
+                    d.dismiss()
+                }
+                .setNegativeButton(getString(R.string.common_cancel), null)
+                .show()
+        }
+
+        // Filter chips (All, Pinned, Has Tree, dynamic #Tags)
         binding.chipGroupFilter.setOnCheckedStateChangeListener { _, checkedIds ->
             val id = checkedIds.firstOrNull() ?: R.id.chipFilterAll
             currentFilterKey = when (id) {
                 R.id.chipFilterAll -> "ALL"
-                R.id.chipFilterReplay -> "REPLAY"
-                R.id.chipFilterAuto -> "AUTO"
-                R.id.chipFilterManual -> "MANUAL"
-                R.id.chipFilterMerged -> "MERGED"
+                R.id.chipFilterPinned -> "PINNED"
+                R.id.chipFilterHasTree -> "HAS_TREE"
                 else -> {
                     val chip = binding.chipGroupFilter.findViewById<Chip>(id)
                     chip?.tag as? String ?: "ALL"
                 }
             }
-            applyFilter()
+            applyFilterAndBuildRows()
         }
+
+        binding.btnCancelBgProcess.setOnClickListener {
+            MediaProcessService.cancelCurrentAndQueue(requireContext())
+            toast("正在取消后台任务…")
+        }
+
         binding.btnManageRawVideos.setOnClickListener { showRawVideosDialog() }
 
+        observeBackgroundProcessor()
         loadVideos()
     }
 
@@ -128,8 +189,32 @@ class LibraryFragment : Fragment() {
         _binding = null
     }
 
-    private fun setMultiSelect(enabled: Boolean, initialVideoId: Long? = null) {
-        adapter.setMultiSelectMode(enabled, initialVideoId)
+    private fun observeBackgroundProcessor() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            MediaProcessStateHolder.state.collectLatest { st ->
+                if (_binding == null) return@collectLatest
+                if (st.isRunning) {
+                    binding.cardBgProcess.visibility = View.VISIBLE
+                    val qText = if (st.queuedCount > 0) " · 排队 +${st.queuedCount}" else ""
+                    binding.tvBgProcessTitle.text = "⚙️ 后台处理中：${st.activeTitle} (${st.progress}%)$qText"
+                    binding.tvBgProcessFile.text = st.activeFileName
+                    binding.pbBgProcess.progress = st.progress
+                } else {
+                    binding.cardBgProcess.visibility = View.GONE
+                }
+
+                val done = st.lastCompleted
+                if (done != null && done.eventId != lastHandledProcessEventId) {
+                    lastHandledProcessEventId = done.eventId
+                    loadVideos()
+                    toast(if (done.ok) "✅ ${done.title}（已挂载到录像组）" else done.summary)
+                }
+            }
+        }
+    }
+
+    private fun setMultiSelect(enabled: Boolean, initialRootId: String? = null) {
+        adapter.setMultiSelectMode(enabled, initialRootId)
         binding.cardMultiSelectBar.visibility = if (enabled) View.VISIBLE else View.GONE
         binding.btnToggleMultiSelect.text = getString(if (enabled) R.string.common_cancel else R.string.library_multi_select)
     }
@@ -139,19 +224,19 @@ class LibraryFragment : Fragment() {
         val leftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#37474F") }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 14f * resources.displayMetrics.scaledDensity
+            textSize = 14f * resources.displayMetrics.density
             isFakeBoldText = true
         }
         val radius = 14f * resources.displayMetrics.density
 
         val callback = object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
-            override fun isItemViewSwipeEnabled(): Boolean = !adapter.isMultiSelectMode
+            override fun getSwipeDirs(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
+                if (adapter.isMultiSelectMode) return 0
+                val pos = viewHolder.bindingAdapterPosition
+                return if (adapter.isGroupRow(pos)) super.getSwipeDirs(recyclerView, viewHolder) else 0
+            }
 
-            override fun onMove(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                target: RecyclerView.ViewHolder
-            ): Boolean = false
+            override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean = false
 
             override fun onChildDraw(
                 c: Canvas,
@@ -163,18 +248,16 @@ class LibraryFragment : Fragment() {
                 isCurrentlyActive: Boolean
             ) {
                 val itemView = viewHolder.itemView
-                val pos = viewHolder.bindingAdapterPosition
-                val item = adapter.getItemAt(pos)
-                if (dX > 12f) {
+                val group = adapter.getGroupAt(viewHolder.bindingAdapterPosition)
+                if (dX > 12f && group != null) {
                     val rect = RectF(itemView.left.toFloat(), itemView.top.toFloat(), itemView.left + dX, itemView.bottom.toFloat())
                     c.drawRoundRect(rect, radius, radius, rightPaint)
-                    val pinned = item != null && VideoMetaStore.isPinned(requireContext(), item.id)
-                    val label = getString(if (pinned) R.string.library_swipe_unpin else R.string.library_swipe_pin)
+                    val label = if (group.isPinned) "取消置顶" else "置顶录像组"
                     c.drawText(label, itemView.left + 24f * resources.displayMetrics.density, itemView.top + itemView.height / 2f + 10f, textPaint)
-                } else if (dX < -12f) {
+                } else if (dX < -12f && group != null) {
                     val rect = RectF(itemView.right + dX, itemView.top.toFloat(), itemView.right.toFloat(), itemView.bottom.toFloat())
                     c.drawRoundRect(rect, radius, radius, leftPaint)
-                    val label = getString(R.string.library_swipe_quick)
+                    val label = "压缩 / 剪辑 / 打码 / 更多"
                     val tw = textPaint.measureText(label)
                     c.drawText(label, itemView.right - tw - 20f * resources.displayMetrics.density, itemView.top + itemView.height / 2f + 10f, textPaint)
                 }
@@ -183,16 +266,17 @@ class LibraryFragment : Fragment() {
 
             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
                 val pos = viewHolder.bindingAdapterPosition
-                val item = adapter.getItemAt(pos)
-                adapter.notifyItemChanged(pos) // Snap card cleanly back into place
-                if (item == null) return
+                val group = adapter.getGroupAt(pos)
+                adapter.notifyItemChanged(pos)
+                if (group == null) return
 
                 if (direction == ItemTouchHelper.RIGHT) {
-                    val nowPinned = VideoMetaStore.togglePin(requireContext(), item.id)
-                    toast(if (nowPinned) "已置顶：${item.displayName}" else "已取消置顶")
-                    applyFilter()
+                    val nowPinned = VideoTreeStore.toggleGroupPin(requireContext(), group.rootNode)
+                    toast(if (nowPinned) "已置顶：${group.rootNode.displayName}" else "已取消置顶")
+                    loadVideos()
                 } else if (direction == ItemTouchHelper.LEFT) {
-                    showQuickSwipeActionDialog(item)
+                    val rootChildren = group.treeEntries.firstOrNull()?.childCount ?: 0
+                    showNodeBottomMenu(group, group.rootNode, rootChildren)
                 }
             }
         }
@@ -203,18 +287,16 @@ class LibraryFragment : Fragment() {
         if (_binding == null) return
         val ctx = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            val videos = GallerySaver.listSavedVideos(ctx, 150)
+            val groups = VideoTreeStore.syncAndBuildGroups(ctx)
             val rawFiles = GallerySaver.listRawVideos(ctx)
-            val usedTags = VideoMetaStore.getAllUsedTags(ctx, videos.map { it.id })
+            val usedTags = VideoTreeStore.getAllUsedTags(groups)
             withContext(Dispatchers.Main) {
                 if (_binding == null) return@withContext
-                allVideos = videos
-                val totalMb = videos.sumOf { it.sizeBytes } / (1024.0 * 1024.0)
-                binding.tvLibrarySummary.text = getString(
-                    R.string.library_summary,
-                    videos.size,
-                    "%.1f".format(totalMb),
-                    GallerySaver.getCurrentRelativeDir(ctx)
+                allGroups = groups
+                val totalLiveFiles = groups.sumOf { it.liveFileCount }
+                val totalMb = groups.sumOf { it.totalLiveSizeBytes } / (1024.0 * 1024.0)
+                binding.tvLibrarySummary.text = "共 %d 组 · %d 个有效文件 · 占用 %.1f MB".format(
+                    groups.size, totalLiveFiles, totalMb
                 )
 
                 if (rawFiles.isNotEmpty()) {
@@ -224,15 +306,15 @@ class LibraryFragment : Fragment() {
                     binding.btnManageRawVideos.visibility = View.GONE
                 }
                 rebuildDynamicTagChips(usedTags)
-                applyFilter()
+                applyFilterAndBuildRows()
             }
         }
     }
 
     private fun rebuildDynamicTagChips(usedTags: List<String>) {
         val group = binding.chipGroupFilter
-        // Remove previous dynamic tag chips (keep first 5 static chips)
-        for (i in group.childCount - 1 downTo 5) {
+        // Keep first 3 static chips (All, Pinned, HasTree)
+        for (i in group.childCount - 1 downTo 3) {
             group.removeViewAt(i)
         }
         for (tag in usedTags) {
@@ -247,96 +329,150 @@ class LibraryFragment : Fragment() {
         }
     }
 
-    private fun applyFilter() {
-        val ctx = requireContext()
-        val filtered = when {
-            currentFilterKey == "REPLAY" -> allVideos.filter { it.displayName.contains("Replay", ignoreCase = true) }
-            currentFilterKey == "AUTO" -> allVideos.filter { it.displayName.contains("Auto", ignoreCase = true) }
-            currentFilterKey == "MANUAL" -> allVideos.filter { it.displayName.contains("Shizuku", ignoreCase = true) }
-            currentFilterKey == "MERGED" -> allVideos.filter {
-                it.displayName.contains("Merged", ignoreCase = true) ||
-                    it.displayName.contains("RawScreen", ignoreCase = true)
-            }
-            currentFilterKey.startsWith("TAG:") -> {
-                val targetTag = currentFilterKey.removePrefix("TAG:")
-                allVideos.filter { targetTag in VideoMetaStore.getTags(ctx, it.id) }
-            }
-            else -> allVideos
-        }
-        // Always sort pinned videos to the top, then newest first
-        val sorted = filtered.sortedWith(
-            compareByDescending<SavedVideoItem> { VideoMetaStore.isPinned(ctx, it.id) }
-                .thenByDescending { it.dateAddedSec }
-        )
-        adapter.submitList(sorted)
-        binding.tvEmptyLibrary.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
-    }
+    private fun applyFilterAndBuildRows() {
+        val q = searchQuery.lowercase(Locale.getDefault()).removePrefix("#")
+        val dateDayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
 
-    private fun showQuickSwipeActionDialog(item: SavedVideoItem) {
-        val options = arrayOf(
-            "压缩 / 转换格式（省空间）",
-            getString(R.string.library_action_share),
-            getString(R.string.library_action_rename),
-            getString(R.string.library_action_tags),
-            getString(R.string.library_action_details),
-            getString(R.string.library_action_delete)
-        )
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(item.displayName)
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> showCompressConvertDialog(item)
-                    1 -> shareVideo(item)
-                    2 -> promptRenameVideo(item)
-                    3 -> showManageTagsDialog(item)
-                    4 -> showVideoDetailsDialog(item)
-                    5 -> promptDeleteVideo(item)
+        val filtered = allGroups.filter { g ->
+            val passChip = when {
+                currentFilterKey == "PINNED" -> g.isPinned
+                currentFilterKey == "HAS_TREE" -> g.totalNodeCount > 1
+                currentFilterKey.startsWith("TAG:") -> {
+                    val target = currentFilterKey.removePrefix("TAG:")
+                    target in g.groupTags
                 }
+                else -> true
             }
-            .setNegativeButton(getString(R.string.common_cancel), null)
-            .show()
+            if (!passChip) return@filter false
+            if (q.isEmpty()) return@filter true
+
+            val dateText = dateDayFmt.format(Date(g.sortTimestampSec * 1000L))
+            val matchName = g.flatNodes.any { it.displayName.lowercase(Locale.getDefault()).contains(q) }
+            val matchTag = g.groupTags.any { it.lowercase(Locale.getDefault()).contains(q) }
+            val matchOp = g.flatNodes.any {
+                it.opType.badgeLabel.contains(q) || it.opDetail.lowercase(Locale.getDefault()).contains(q)
+            }
+            val matchDate = dateText.contains(q)
+            matchName || matchTag || matchOp || matchDate
+        }
+
+        val comparator: Comparator<VideoGroup> = when (sortMode) {
+            SortMode.NEWEST -> compareByDescending<VideoGroup> { it.isPinned }.thenByDescending { it.sortTimestampSec }
+            SortMode.LARGEST -> compareByDescending<VideoGroup> { it.isPinned }.thenByDescending { it.totalLiveSizeBytes }
+            SortMode.LONGEST -> compareByDescending<VideoGroup> { it.isPinned }.thenByDescending { it.maxDurationMs }
+        }
+        val sorted = filtered.sortedWith(comparator)
+
+        val outRows = mutableListOf<LibraryListRow>()
+        if (groupByDate && sortMode == SortMode.NEWEST) {
+            val buckets = LinkedHashMap<String, MutableList<VideoGroup>>()
+            for (g in sorted) {
+                val bucketLabel = if (g.isPinned) "📌 已置顶" else computeDateBucketLabel(g.sortTimestampSec)
+                buckets.getOrPut(bucketLabel) { mutableListOf() }.add(g)
+            }
+            for ((label, list) in buckets) {
+                val mb = list.sumOf { it.totalLiveSizeBytes } / (1024.0 * 1024.0)
+                outRows.add(LibraryListRow.DateHeader(label, list.size, mb))
+                list.forEach { outRows.add(LibraryListRow.GroupRow(it)) }
+            }
+        } else {
+            sorted.forEach { outRows.add(LibraryListRow.GroupRow(it)) }
+        }
+
+        adapter.submitRows(outRows)
+        binding.tvEmptyLibrary.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
+        binding.tvEmptyLibrary.text = if (searchQuery.isNotEmpty()) {
+            "未找到与“$searchQuery”匹配的录像或标签"
+        } else {
+            getString(R.string.library_empty)
+        }
     }
 
-    private fun showVideoBottomMenu(item: SavedVideoItem) {
+    private fun computeDateBucketLabel(epochSec: Long): String {
+        val nowCal = Calendar.getInstance()
+        val itemCal = Calendar.getInstance().apply { timeInMillis = epochSec * 1000L }
+
+        val sameYear = nowCal.get(Calendar.YEAR) == itemCal.get(Calendar.YEAR)
+        val dayDiff = nowCal.get(Calendar.DAY_OF_YEAR) - itemCal.get(Calendar.DAY_OF_YEAR)
+        return when {
+            sameYear && dayDiff == 0 -> "今天"
+            sameYear && dayDiff == 1 -> "昨天"
+            sameYear && dayDiff in 2..6 -> "最近 7 天"
+            else -> SimpleDateFormat("yyyy 年 MM 月", Locale.CHINA).format(Date(epochSec * 1000L))
+        }
+    }
+
+    private fun showNodeBottomMenu(group: VideoGroup, node: VideoNode, childCount: Int) {
         val ctx = requireContext()
         val sheet = BottomSheetDialog(ctx)
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
 
-        val pinned = VideoMetaStore.isPinned(ctx, item.id)
         val container = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(24))
         }
 
         val header = TextView(ctx).apply {
-            text = item.displayName
+            text = if (node.isEmptyNode) "⬜ [空节点] ${node.displayName}" else node.displayName
             textSize = 15f
             paint.isFakeBoldText = true
             setPadding(0, 0, 0, dp(10))
         }
         container.addView(header)
 
-        val actions = listOf(
-            "压缩 / 转换格式（瘦身 · 提取音频）" to { showCompressConvertDialog(item) },
-            getString(if (pinned) R.string.library_action_unpin else R.string.library_action_pin) to {
-                val nowPinned = VideoMetaStore.togglePin(ctx, item.id)
-                toast(getString(if (pinned) R.string.library_swipe_unpin else R.string.library_pinned_badge))
-                applyFilter()
-            },
-            getString(R.string.library_action_tags) to { showManageTagsDialog(item) },
-            getString(R.string.library_action_details) to { showVideoDetailsDialog(item) },
-            getString(R.string.library_action_rename) to { promptRenameVideo(item) },
-            getString(R.string.library_action_share) to { shareVideo(item) },
-            getString(R.string.library_action_multiselect) to { setMultiSelect(true, item.id) },
-            getString(R.string.library_action_delete) to { promptDeleteVideo(item) }
-        )
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        if (node.isEmptyNode) {
+            if (childCount > 0) {
+                actions.add("ℹ️ 空节点说明（含 $childCount 个子节点，需先清空子节点才能彻底删除）" to {
+                    MaterialAlertDialogBuilder(ctx)
+                        .setTitle("⬜ 空节点保护机制")
+                        .setMessage("该节点对应的媒体文件已被删除，但由于其下方仍挂载着 $childCount 个衍生子节点（如压缩/剪辑/打码版本），系统自动保留此空节点以维持录像组树状关系。\n\n当所有子节点均被删除后，即可彻底删除此空节点。")
+                        .setPositiveButton("知道了", null)
+                        .show()
+                })
+            } else {
+                actions.add("🗑️ 彻底删除此空节点" to { confirmPurgeEmptyNode(node) })
+            }
+            if (node.nodeId == group.rootNode.nodeId) {
+                actions.add((if (group.isPinned) "📌 取消置顶该录像组" else "📌 置顶该录像组") to {
+                    VideoTreeStore.toggleGroupPin(ctx, group.rootNode)
+                    loadVideos()
+                })
+            }
+            actions.add("🏷️ 管理节点标签（查看 / 打标）" to { showManageTagsDialog(node) })
+        } else {
+            actions.add("▶️ 播放文件" to { playNode(node) })
+            if (!node.isAudio) {
+                actions.add("🗜️ 压缩 / 转换格式（后台运行 · 支持提取音频）" to { showCompressConvertDialog(node) })
+                actions.add("✂️ 剪辑视频（裁剪起止时间）" to { openTrimDialog(node) })
+                actions.add("🔲 区域打码（隐私脱敏编辑器）" to { openMosaicEditor(node) })
+            }
+            if (node.nodeId == group.rootNode.nodeId) {
+                actions.add((if (group.isPinned) "📌 取消置顶该录像组" else "📌 置顶该录像组") to {
+                    val nowPinned = VideoTreeStore.toggleGroupPin(ctx, group.rootNode)
+                    toast(if (nowPinned) "已置顶该录像组" else "已取消置顶")
+                    loadVideos()
+                })
+            }
+            actions.add("🏷️ 管理标签（查看 / 打标）" to { showManageTagsDialog(node) })
+            actions.add("ℹ️ 查看本地路径与详细信息" to { showNodeDetailsDialog(group, node, childCount) })
+            actions.add("✏️ 重命名文件" to { promptRenameNode(node) })
+            actions.add("📤 分享文件" to { shareNode(node) })
+            actions.add("☑️ 进入录像组多选模式" to { setMultiSelect(true, group.rootNode.nodeId) })
+            val delLabel = if (childCount > 0) {
+                "🗑️ 删除文件（保留为树中空节点）"
+            } else {
+                "🗑️ 删除文件"
+            }
+            actions.add(delLabel to { promptDeleteNode(node, childCount) })
+        }
 
         for ((label, action) in actions) {
             val tv = TextView(ctx).apply {
                 text = label
-                textSize = 14.5f
-                setPadding(dp(6), dp(13), dp(6), dp(13))
+                textSize = 14f
+                setPadding(dp(6), dp(12), dp(6), dp(12))
                 setOnClickListener {
                     sheet.dismiss()
                     action()
@@ -349,23 +485,108 @@ class LibraryFragment : Fragment() {
         sheet.show()
     }
 
-    private fun showVideoDetailsDialog(item: SavedVideoItem) {
+    private fun showCompressConvertDialog(node: VideoNode) {
+        val uri = node.parsedUri() ?: return
         val ctx = requireContext()
-        val tags = VideoMetaStore.getTags(ctx, item.id)
-        val pinned = VideoMetaStore.isPinned(ctx, item.id)
-        val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date(item.dateAddedSec * 1000L))
-        val sizeMb = item.sizeBytes / (1024.0 * 1024.0)
-        val durSec = item.durationMs / 1000L
-        val localPath = item.getLocalAbsolutePath()
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val origMb = node.sizeBytes / (1024.0 * 1024.0)
+        val presets = TranscodePreset.entries
+        var selectedIdx = 0
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), dp(4))
+        }
+
+        val infoTv = TextView(ctx).apply {
+            val durSec = (node.durationMs / 1000L).coerceAtLeast(0L)
+            val freeGb = AppSettings.getAvailableStorageBytes() / (1024.0 * 1024.0 * 1024.0)
+            text = "源文件：${node.displayName}\n当前大小：%.1f MB · 时长 %02d:%02d · 手机剩余 %.1f GB\n处理将在后台运行，完成后自动挂载为当前节点的子节点。".format(
+                origMb, durSec / 60, durSec % 60, freeGb
+            )
+            textSize = 12.5f
+            alpha = 0.82f
+            setPadding(0, 0, 0, dp(10))
+        }
+        root.addView(infoTv)
+
+        val radioGroup = RadioGroup(ctx).apply { orientation = RadioGroup.VERTICAL }
+        presets.forEachIndexed { idx, preset ->
+            val rb = RadioButton(ctx).apply {
+                id = View.generateViewId()
+                text = "${preset.title}\n${preset.subtitle}"
+                textSize = 13f
+                setPadding(dp(6), dp(8), dp(4), dp(8))
+                tag = idx
+                isChecked = idx == 0
+            }
+            radioGroup.addView(rb)
+        }
+        radioGroup.setOnCheckedChangeListener { group, checkedId ->
+            selectedIdx = (group.findViewById<RadioButton>(checkedId)?.tag as? Int) ?: 0
+        }
+        root.addView(radioGroup)
+
+        val cbDeleteOrig = CheckBox(ctx).apply {
+            text = "转换成功后删除原大文件（原节点将保留为空节点）"
+            textSize = 12.5f
+            isChecked = false
+            setPadding(0, dp(8), 0, 0)
+        }
+        root.addView(cbDeleteOrig)
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("🗜️ 后台视频压缩与格式转换")
+            .setView(root)
+            .setPositiveButton("提交后台处理") { _, _ ->
+                MediaProcessService.enqueue(
+                    ctx,
+                    MediaProcessJob(
+                        parentNodeId = node.nodeId,
+                        inputUri = uri,
+                        sourceDisplayName = node.displayName,
+                        sourceSizeBytes = node.sizeBytes,
+                        deleteOriginalOnSuccess = cbDeleteOrig.isChecked,
+                        kind = ProcessJobKind.Compress(presets[selectedIdx])
+                    )
+                )
+                toast("已加入后台队列，可自由使用软件（进度见顶部与通知栏）")
+            }
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .show()
+    }
+
+    private fun openTrimDialog(node: VideoNode) {
+        VideoTrimDialog.show(requireContext(), viewLifecycleOwner.lifecycleScope, node)
+    }
+
+    private fun openMosaicEditor(node: VideoNode) {
+        if (node.isEmptyNode || node.isAudio) {
+            toast("仅支持对有效视频进行区域打码")
+            return
+        }
+        startActivity(VideoMosaicEditorActivity.createIntent(requireContext(), node))
+    }
+
+    private fun showNodeDetailsDialog(group: VideoGroup, node: VideoNode, childCount: Int) {
+        val ctx = requireContext()
+        val tags = VideoTreeStore.getNodeTags(ctx, node)
+        val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date(node.createdAtSec * 1000L))
+        val sizeMb = node.sizeBytes / (1024.0 * 1024.0)
+        val durSec = (node.durationMs / 1000L).coerceAtLeast(0L)
+        val localPath = node.localAbsolutePath()
 
         val detail = buildString {
-            append("文件名：${item.displayName}\n")
+            append("文件名：${node.displayName}\n")
+            append("节点类型：${node.opType.badgeLabel}${if (node.opDetail.isNotEmpty()) "（${node.opDetail}）" else ""}\n")
+            append("直接子节点数：$childCount 个 · 所属录像组共 ${group.totalNodeCount} 个节点\n")
             append("本地路径：$localPath\n")
-            append("文件大小：${"%.2f".format(sizeMb)} MB\n")
-            append("视频时长：${String.format("%02d:%02d", durSec / 60, durSec % 60)}\n")
-            if (item.resolution.isNotEmpty()) append("分辨率：${item.resolution}\n")
+            append("文件大小：%.2f MB\n".format(sizeMb))
+            append("媒体时长：${String.format("%02d:%02d", durSec / 60, durSec % 60)}\n")
+            if (node.resolution.isNotEmpty()) append("分辨率：${node.resolution}\n")
             append("创建时间：$dateStr\n")
-            append("置顶状态：${if (pinned) "已置顶" else "未置顶"}\n")
             append("自定义标签：${if (tags.isEmpty()) "无" else tags.joinToString("、") { "#$it" }}")
         }
 
@@ -374,39 +595,40 @@ class LibraryFragment : Fragment() {
             .setMessage(detail)
             .setPositiveButton(getString(R.string.library_copy_path)) { _, _ ->
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("video_path", localPath))
-                toast(getString(R.string.library_copy_path))
+                cm.setPrimaryClip(ClipData.newPlainText("media_path", localPath))
+                toast("已复制本地路径")
             }
             .setNegativeButton(getString(R.string.common_close), null)
             .show()
     }
 
-    private fun showManageTagsDialog(item: SavedVideoItem) {
+    private fun showManageTagsDialog(node: VideoNode) {
         val ctx = requireContext()
-        val currentTags = VideoMetaStore.getTags(ctx, item.id).toMutableSet()
+        val currentTags = VideoTreeStore.getNodeTags(ctx, node).toMutableSet()
         val allCandidates = (VideoMetaStore.PRESET_TAGS + currentTags).distinct()
         val checked = BooleanArray(allCandidates.size) { allCandidates[it] in currentTags }
 
         MaterialAlertDialogBuilder(ctx)
-            .setTitle("管理标签：${item.displayName}")
+            .setTitle("🏷️ 管理标签：${node.displayName}")
             .setMultiChoiceItems(allCandidates.map { "#$it" }.toTypedArray(), checked) { _, which, isChecked ->
                 if (isChecked) currentTags.add(allCandidates[which]) else currentTags.remove(allCandidates[which])
             }
             .setPositiveButton("保存标签") { _, _ ->
-                VideoMetaStore.setTags(ctx, item.id, currentTags)
+                VideoTreeStore.setNodeTags(ctx, node, currentTags)
                 loadVideos()
                 toast("标签已更新")
             }
             .setNeutralButton("+ 新增自定义标签") { _, _ ->
-                showAddCustomTagDialog(listOf(item.id))
+                showAddCustomTagDialog(listOf(node))
             }
             .setNegativeButton("取消", null)
             .show()
     }
 
-    private fun showAddCustomTagDialog(targetVideoIds: List<Long>) {
+    private fun showAddCustomTagDialog(nodes: List<VideoNode>) {
         val input = EditText(requireContext()).apply {
             hint = "例如：项目需求 / 重要证据 / 家人"
+            isSingleLine = true
         }
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("添加自定义标签")
@@ -414,7 +636,7 @@ class LibraryFragment : Fragment() {
             .setPositiveButton("添加") { _, _ ->
                 val tag = input.text.toString().trim().removePrefix("#")
                 if (tag.isNotEmpty()) {
-                    targetVideoIds.forEach { VideoMetaStore.addTag(requireContext(), it, tag) }
+                    nodes.forEach { VideoTreeStore.addTagToNode(requireContext(), it, tag) }
                     loadVideos()
                     toast("已添加标签 #$tag")
                 }
@@ -424,23 +646,25 @@ class LibraryFragment : Fragment() {
     }
 
     private fun showBatchTagDialog() {
-        val selected = adapter.getSelectedItems()
+        val selected = adapter.getSelectedGroups()
         if (selected.isEmpty()) {
-            toast("请先勾选至少一个视频")
+            toast("请先勾选至少一个录像组")
             return
         }
-        val items = (VideoMetaStore.PRESET_TAGS.map { "#$it" } + "+ 输入新标签...").toTypedArray()
+        val candidates = VideoMetaStore.PRESET_TAGS
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("为已选 ${selected.size} 个视频批量打标签")
-            .setItems(items) { _, which ->
-                if (which == VideoMetaStore.PRESET_TAGS.size) {
-                    showAddCustomTagDialog(selected.map { it.id })
-                } else {
-                    val chosen = VideoMetaStore.PRESET_TAGS[which]
-                    selected.forEach { VideoMetaStore.addTag(requireContext(), it.id, chosen) }
-                    loadVideos()
+            .setTitle("为已选 ${selected.size} 个录像组批量打标签")
+            .setItems(candidates.map { "#$it" }.toTypedArray() + "+ 自定义新标签…") { _, which ->
+                val rootNodes = selected.map { it.rootNode }
+                if (which < candidates.size) {
+                    val tag = candidates[which]
+                    rootNodes.forEach { VideoTreeStore.addTagToNode(requireContext(), it, tag) }
                     setMultiSelect(false)
-                    toast("已为 ${selected.size} 个视频添加 #$chosen")
+                    loadVideos()
+                    toast("已批量添加 #$tag")
+                } else {
+                    showAddCustomTagDialog(rootNodes)
+                    setMultiSelect(false)
                 }
             }
             .setNegativeButton("取消", null)
@@ -448,95 +672,47 @@ class LibraryFragment : Fragment() {
     }
 
     private fun batchShareSelected() {
-        val selected = adapter.getSelectedItems()
-        if (selected.isEmpty()) {
-            toast("请先勾选至少一个视频")
+        val selected = adapter.getSelectedGroups()
+        val uris = ArrayList(selected.flatMap { it.flatNodes }.mapNotNull { it.parsedUri() })
+        if (uris.isEmpty()) {
+            toast("所选录像组中没有可分享的有效文件")
             return
         }
         try {
-            val uris = ArrayList<Uri>(selected.map { it.uri })
             val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                type = "video/mp4"
+                type = "*/*"
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(intent, "批量分享 ${selected.size} 个视频"))
-        } catch (_: Throwable) {
-            toast("批量分享失败")
-        }
-    }
-
-    private fun confirmBatchDelete() {
-        val selected = adapter.getSelectedItems()
-        if (selected.isEmpty()) {
-            toast("请先勾选至少一个视频")
-            return
-        }
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("批量删除")
-            .setMessage("确定要永久删除已选的 ${selected.size} 个视频吗？（将同时从系统相册移除）")
-            .setPositiveButton("确认删除") { _, _ ->
-                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                    var deleted = 0
-                    for (item in selected) {
-                        if (GallerySaver.deleteVideo(requireContext().applicationContext, item.uri)) {
-                            VideoMetaStore.removeMeta(requireContext().applicationContext, item.id)
-                            deleted++
-                        }
-                    }
-                    withContext(Dispatchers.Main) {
-                        setMultiSelect(false)
-                        loadVideos()
-                        toast("已删除 $deleted 个视频")
-                    }
-                }
-            }
-            .setNegativeButton("取消", null)
-            .show()
-    }
-
-    private fun playVideo(item: SavedVideoItem) {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(item.uri, "video/mp4")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(intent)
-        } catch (_: Throwable) {
-            toast("未找到可用的视频播放器")
-        }
-    }
-
-    private fun shareVideo(item: SavedVideoItem) {
-        try {
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "video/mp4"
-                putExtra(Intent.EXTRA_STREAM, item.uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(Intent.createChooser(intent, "分享录屏视频"))
+            startActivity(Intent.createChooser(intent, "批量分享 ${uris.size} 个文件"))
         } catch (_: Throwable) {
             toast("分享失败")
         }
     }
 
-    private fun promptRenameVideo(item: SavedVideoItem) {
-        val input = EditText(requireContext()).apply {
-            setText(item.displayName.removeSuffix(".mp4"))
-            selectAll()
+    private fun confirmBatchDelete() {
+        val selected = adapter.getSelectedGroups()
+        if (selected.isEmpty()) {
+            toast("请先勾选至少一个录像组")
+            return
         }
+        val totalFiles = selected.sumOf { it.liveFileCount }
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("重命名视频")
-            .setView(input)
-            .setPositiveButton("保存") { _, _ ->
-                val newName = input.text.toString().trim()
-                if (newName.isNotEmpty()) {
-                    viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                        val ok = GallerySaver.renameVideo(requireContext().applicationContext, item.uri, newName)
-                        withContext(Dispatchers.Main) {
-                            toast(if (ok) "重命名成功" else "重命名失败")
-                            loadVideos()
+            .setTitle("批量删除 ${selected.size} 个录像组")
+            .setMessage("将删除所选 ${selected.size} 个录像组内的全部 $totalFiles 个文件及衍生树节点，不可恢复，确定继续吗？")
+            .setPositiveButton("确认删除") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val ctx = requireContext().applicationContext
+                    for (g in selected) {
+                        // Delete deepest leaves first so every node cleanly removes!
+                        for (entry in g.treeEntries.sortedByDescending { it.depth }) {
+                            VideoTreeStore.deleteNodeMedia(ctx, entry.node.nodeId)
                         }
+                    }
+                    withContext(Dispatchers.Main) {
+                        setMultiSelect(false)
+                        loadVideos()
+                        toast("已删除所选录像组")
                     }
                 }
             }
@@ -544,16 +720,103 @@ class LibraryFragment : Fragment() {
             .show()
     }
 
-    private fun promptDeleteVideo(item: SavedVideoItem) {
+    private fun playNode(node: VideoNode) {
+        val uri = node.parsedUri() ?: return
+        val mime = if (node.isAudio) "audio/mp4" else "video/mp4"
+        try {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        } catch (_: Throwable) {
+            toast("未找到可播放此文件的播放器")
+        }
+    }
+
+    private fun shareNode(node: VideoNode) {
+        val uri = node.parsedUri() ?: return
+        val mime = if (node.isAudio) "audio/mp4" else "video/mp4"
+        try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "分享文件"))
+        } catch (_: Throwable) {
+            toast("分享失败")
+        }
+    }
+
+    private fun promptRenameNode(node: VideoNode) {
+        val uri = node.parsedUri() ?: return
+        val input = EditText(requireContext()).apply {
+            setText(node.displayName.substringBeforeLast('.'))
+            setSelection(text.length)
+            isSingleLine = true
+        }
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("删除视频")
-            .setMessage("确定要永久删除「${item.displayName}」吗？（将同时从系统相册移除）")
+            .setTitle(getString(R.string.library_rename_title))
+            .setView(input)
+            .setPositiveButton(getString(R.string.common_save)) { _, _ ->
+                val newBase = input.text.toString().trim()
+                if (newBase.isEmpty()) return@setPositiveButton
+                val ext = if (node.isAudio) ".m4a" else ".mp4"
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val ok = GallerySaver.renameMedia(requireContext().applicationContext, uri, newBase, node.isAudio)
+                    if (ok) {
+                        VideoTreeStore.updateNodeDisplayName(requireContext().applicationContext, node.nodeId, "$newBase$ext")
+                    }
+                    withContext(Dispatchers.Main) {
+                        toast(if (ok) "重命名成功" else "重命名失败")
+                        loadVideos()
+                    }
+                }
+            }
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .show()
+    }
+
+    private fun promptDeleteNode(node: VideoNode, childCount: Int) {
+        val msg = if (childCount > 0) {
+            "确定要删除「${node.displayName}」的媒体文件吗？\n\n注意：该节点下仍有 $childCount 个衍生子节点，删除后此节点将保留为空节点以维系录像组树结构（待所有子节点删除后才可彻底删除空节点）。"
+        } else {
+            "确定要彻底删除「${node.displayName}」吗？删除后无法恢复。"
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(if (childCount > 0) "删除节点文件（保留空节点）" else "确认删除")
+            .setMessage(msg)
             .setPositiveButton("删除") { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                    val ok = GallerySaver.deleteVideo(requireContext().applicationContext, item.uri)
-                    if (ok) VideoMetaStore.removeMeta(requireContext().applicationContext, item.id)
+                    val outcome = VideoTreeStore.deleteNodeMedia(requireContext().applicationContext, node.nodeId)
                     withContext(Dispatchers.Main) {
-                        toast(if (ok) "已删除" else "删除失败")
+                        when (outcome) {
+                            DeleteNodeOutcome.CONVERTED_TO_EMPTY_NODE -> toast("已删除原文件，该节点已保留为树中空节点")
+                            DeleteNodeOutcome.REMOVED_COMPLETELY -> toast("已彻底删除")
+                            else -> toast("删除失败")
+                        }
+                        loadVideos()
+                    }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun confirmPurgeEmptyNode(node: VideoNode) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("彻底删除空节点")
+            .setMessage("空节点「${node.displayName}」下已无任何子节点，确定将其从录像组中彻底移除吗？")
+            .setPositiveButton("彻底删除") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val outcome = VideoTreeStore.purgeEmptyNodeIfLeaf(requireContext().applicationContext, node.nodeId)
+                    withContext(Dispatchers.Main) {
+                        when (outcome) {
+                            DeleteNodeOutcome.REMOVED_COMPLETELY -> toast("已彻底移除空节点")
+                            DeleteNodeOutcome.BLOCKED_HAS_CHILDREN -> toast("该空节点下仍有子节点，请先清空子节点")
+                            else -> toast("移除失败")
+                        }
                         loadVideos()
                     }
                 }
@@ -570,10 +833,8 @@ class LibraryFragment : Fragment() {
         }.toTypedArray()
 
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("选择方案 A 无声原片")
-            .setItems(labels) { _, which ->
-                showRawFileActionDialog(rawFiles[which])
-            }
+            .setTitle("选择未合成无声原片")
+            .setItems(labels) { _, which -> showRawFileActionDialog(rawFiles[which]) }
             .setNegativeButton("关闭", null)
             .show()
     }
@@ -588,7 +849,7 @@ class LibraryFragment : Fragment() {
         )
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(file.name)
-            .setItems(arrayOf("挑选系统通话录音合成", "手动选择音频文件合成", "删除该无声原片")) { _, which ->
+            .setItems(arrayOf("🎵 挑选系统通话录音合成", "📂 手动选择音频文件合成", "🗑️ 删除该无声原片")) { _, which ->
                 when (which) {
                     0 -> {
                         RecorderStateHolder.update { it.copy(pendingRawVideo = record) }
@@ -607,224 +868,6 @@ class LibraryFragment : Fragment() {
             }
             .setNegativeButton("取消", null)
             .show()
-    }
-
-    private fun showCompressConvertDialog(item: SavedVideoItem) {
-        val ctx = requireContext()
-        val density = resources.displayMetrics.density
-        fun dp(v: Int) = (v * density).toInt()
-
-        val origMb = item.sizeBytes / (1024.0 * 1024.0)
-        val presets = TranscodePreset.entries
-        var selectedIdx = 0
-
-        val root = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), dp(4))
-        }
-
-        val infoTv = TextView(ctx).apply {
-            val durSec = (item.durationMs / 1000L).coerceAtLeast(0L)
-            val freeGb = AppSettings.getAvailableStorageBytes() / (1024.0 * 1024.0 * 1024.0)
-            text = "原文件：${item.displayName}\n当前大小：%.1f MB · 时长 %02d:%02d · 手机剩余 %.1f GB".format(
-                origMb, durSec / 60, durSec % 60, freeGb
-            )
-            textSize = 12.5f
-            alpha = 0.82f
-            setPadding(0, 0, 0, dp(10))
-        }
-        root.addView(infoTv)
-
-        val radioGroup = RadioGroup(ctx).apply {
-            orientation = RadioGroup.VERTICAL
-        }
-        presets.forEachIndexed { idx, preset ->
-            val rb = RadioButton(ctx).apply {
-                id = View.generateViewId()
-                text = "${preset.title}\n${preset.subtitle}"
-                textSize = 13f
-                setPadding(dp(6), dp(8), dp(4), dp(8))
-                tag = idx
-                isChecked = idx == 0
-            }
-            radioGroup.addView(rb)
-        }
-        radioGroup.setOnCheckedChangeListener { group, checkedId ->
-            val btn = group.findViewById<RadioButton>(checkedId)
-            selectedIdx = (btn?.tag as? Int) ?: 0
-        }
-        root.addView(radioGroup)
-
-        val cbDeleteOrig = CheckBox(ctx).apply {
-            text = "转换成功后删除原大文件以释放空间"
-            textSize = 13f
-            isChecked = false
-            setPadding(0, dp(8), 0, 0)
-        }
-        root.addView(cbDeleteOrig)
-
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle("视频压缩与格式转换")
-            .setView(root)
-            .setPositiveButton("开始处理") { _, _ ->
-                runTranscodeJob(item, presets[selectedIdx], cbDeleteOrig.isChecked)
-            }
-            .setNegativeButton(getString(R.string.common_cancel), null)
-            .show()
-    }
-
-    private fun runTranscodeJob(
-        item: SavedVideoItem,
-        preset: TranscodePreset,
-        deleteOriginalOnSuccess: Boolean
-    ) {
-        val ctx = requireContext()
-        val appCtx = ctx.applicationContext
-        val density = resources.displayMetrics.density
-        fun dp(v: Int) = (v * density).toInt()
-
-        val cancelled = AtomicBoolean(false)
-
-        val box = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(14), dp(22), dp(10))
-        }
-        val tvStatus = TextView(ctx).apply {
-            text = "正在准备硬件引擎（${preset.title}）…"
-            textSize = 13.5f
-            setPadding(0, 0, 0, dp(10))
-        }
-        val progressBar = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = false
-            max = 100
-            progress = 0
-        }
-        val tvPct = TextView(ctx).apply {
-            text = "0%"
-            textSize = 12.5f
-            alpha = 0.75f
-            setPadding(0, dp(6), 0, 0)
-        }
-        box.addView(tvStatus)
-        box.addView(progressBar)
-        box.addView(tvPct)
-
-        val progressDialog = MaterialAlertDialogBuilder(ctx)
-            .setTitle(if (preset.isAudioOnly) "正在提取纯语音音频" else "正在硬件压缩视频")
-            .setView(box)
-            .setCancelable(false)
-            .setNegativeButton("取消") { _, _ ->
-                cancelled.set(true)
-            }
-            .show()
-
-        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            val baseName = item.displayName.substringBeforeLast('.')
-            val ext = if (preset.isAudioOnly) "m4a" else "mp4"
-            val outDisplayName = "${baseName}${preset.suffix}.$ext"
-            val tmpFile = File(appCtx.cacheDir, "transcode_${System.currentTimeMillis()}.$ext")
-
-            val result = VideoTranscoder.transcode(
-                context = appCtx,
-                inputUri = item.uri,
-                outputFile = tmpFile,
-                preset = preset,
-                isCancelled = { cancelled.get() },
-                onProgress = { pct ->
-                    activity?.runOnUiThread {
-                        if (progressDialog.isShowing) {
-                            progressBar.progress = pct
-                            tvPct.text = "$pct%"
-                            tvStatus.text = if (preset.isAudioOnly) {
-                                "正在无损封装语音轨…"
-                            } else {
-                                "正在硬解硬编压缩（保留原音质）…"
-                            }
-                        }
-                    }
-                }
-            )
-
-            var savedUri: Uri? = null
-            var deletedOrig = false
-            if (result.ok && result.outputFile != null) {
-                savedUri = if (preset.isAudioOnly) {
-                    GallerySaver.saveAudioToMusic(appCtx, result.outputFile, outDisplayName)
-                } else {
-                    GallerySaver.saveVideoToGallery(appCtx, result.outputFile, outDisplayName)
-                }
-                if (savedUri != null && deleteOriginalOnSuccess) {
-                    deletedOrig = GallerySaver.deleteVideo(appCtx, item.uri)
-                    if (deletedOrig) VideoMetaStore.removeMeta(appCtx, item.id)
-                }
-            }
-            tmpFile.delete()
-
-            withContext(Dispatchers.Main) {
-                if (progressDialog.isShowing) progressDialog.dismiss()
-                if (!isAdded) return@withContext
-
-                if (cancelled.get()) {
-                    toast("已取消处理")
-                    return@withContext
-                }
-                if (!result.ok || savedUri == null) {
-                    MaterialAlertDialogBuilder(requireContext())
-                        .setTitle("处理未完成")
-                        .setMessage(result.error.ifEmpty { "保存到媒体库失败，请检查剩余空间是否充足。" })
-                        .setPositiveButton("确定", null)
-                        .show()
-                    return@withContext
-                }
-
-                val origMb = item.sizeBytes / (1024.0 * 1024.0)
-                val newMb = result.outputSizeBytes / (1024.0 * 1024.0)
-                val savedPct = if (item.sizeBytes > 0L) {
-                    ((1.0 - result.outputSizeBytes.toDouble() / item.sizeBytes.toDouble()) * 100.0)
-                } else 0.0
-                val savedPathHint = if (preset.isAudioOnly) {
-                    "/storage/emulated/0/Music/CallScreenRecorder/$outDisplayName"
-                } else {
-                    "/storage/emulated/0/${GallerySaver.getCurrentRelativeDir(appCtx)}/$outDisplayName"
-                }
-
-                val summary = buildString {
-                    append("输出文件：$outDisplayName\n")
-                    append("编码规格：${result.actualCodecLabel}\n")
-                    append("体积变化：%.2f MB → %.2f MB".format(origMb, newMb))
-                    if (savedPct > 0.5) append("（节省 %.1f%%）\n".format(savedPct)) else append("\n")
-                    append("保存位置：$savedPathHint")
-                    if (deletedOrig) append("\n已自动删除原大文件，释放 %.1f MB 空间。".format(origMb))
-                }
-
-                loadVideos()
-                val mime = if (preset.isAudioOnly) "audio/mp4" else "video/mp4"
-                MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(if (preset.isAudioOnly) "纯语音音频提取完成" else "视频压缩完成")
-                    .setMessage(summary)
-                    .setPositiveButton("分享") { _, _ ->
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = mime
-                            putExtra(Intent.EXTRA_STREAM, savedUri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        startActivity(Intent.createChooser(intent, "分享文件"))
-                    }
-                    .setNeutralButton("播放") { _, _ ->
-                        try {
-                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(savedUri, mime)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            startActivity(intent)
-                        } catch (_: Throwable) {
-                            toast("未找到可播放此格式的播放器")
-                        }
-                    }
-                    .setNegativeButton("完成", null)
-                    .show()
-            }
-        }
     }
 
     private fun toast(msg: String) {
