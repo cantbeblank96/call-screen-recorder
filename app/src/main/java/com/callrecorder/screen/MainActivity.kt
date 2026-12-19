@@ -134,7 +134,52 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState == null) {
             maybeShowMonthlySponsorSplash()
+            checkLowStorageAndPrompt(forceShow = false)
         }
+    }
+
+    fun switchToLibraryTab() {
+        binding.bottomNav.selectedItemId = R.id.nav_library
+    }
+
+    private fun checkLowStorageAndPrompt(forceShow: Boolean) {
+        val availBytes = AppSettings.getAvailableStorageBytes()
+        if (availBytes >= AppSettings.LOW_STORAGE_THRESHOLD_BYTES) return
+        if (!forceShow && !AppSettings.shouldShowLowStoragePromptToday(this)) return
+
+        val availGb = availBytes / (1024.0 * 1024.0 * 1024.0)
+        val alreadyCompact = AppSettings.isSpaceSavingCallMode(this)
+        val advice = if (alreadyCompact) {
+            "你已开启「省空间通话模式」，但当前剩余存储仍仅剩 %.1f GB（不足 10 GB）。\n\n建议前往录像库对已有大文件进行一键压缩瘦身或清理，避免长时间通话录屏中断。".format(availGb)
+        } else {
+            "检测到手机剩余可用空间仅剩 %.1f GB（不足 10 GB）。\n\n常规高码率录屏 15 分钟约占 0.5 GB，建议：\n• 开启「省空间通话模式」（体积缩减至约 1/3）；\n• 或前往录像库对旧录像一键压缩 / 转为纯语音音频。".format(availGb)
+        }
+
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle("⚠️ 手机存储空间紧张（剩余 %.1f GB）".format(availGb))
+            .setMessage(advice)
+            .setNegativeButton("暂不处理") { _, _ ->
+                AppSettings.markLowStoragePromptDismissedToday(this)
+            }
+            .setNeutralButton("去录像库压缩整理") { _, _ ->
+                AppSettings.markLowStoragePromptDismissedToday(this)
+                switchToLibraryTab()
+            }
+
+        if (!alreadyCompact) {
+            builder.setPositiveButton("开启省空间模式") { _, _ ->
+                AppSettings.setSpaceSavingCallMode(this, true)
+                AppSettings.markLowStoragePromptDismissedToday(this)
+                if (settingsFragment.isAdded) settingsFragment.refreshAllUi()
+                toast("已切换为省空间通话模式（720P · 15FPS · 动态低码率）")
+            }
+        } else {
+            builder.setPositiveButton("前往录像库") { _, _ ->
+                AppSettings.markLowStoragePromptDismissedToday(this)
+                switchToLibraryTab()
+            }
+        }
+        builder.show()
     }
 
     private fun maybeShowMonthlySponsorSplash() {

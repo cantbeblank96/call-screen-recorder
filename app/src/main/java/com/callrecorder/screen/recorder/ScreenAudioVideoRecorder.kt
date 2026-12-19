@@ -46,6 +46,8 @@ class ScreenAudioVideoRecorder(
     private val dpi: Int,
     private val videoBitrate: Int = 4_500_000,
     private val fps: Int = 30,
+    private val useHevc: Boolean = false,
+    private val keyFrameIntervalSec: Int = 2,
     private val audioPipeReadFd: ParcelFileDescriptor? = null,
     private val audioSampleRate: Int = 16000,
     private val replaySegmentDir: File? = null,
@@ -156,16 +158,35 @@ class ScreenAudioVideoRecorder(
 
         val evenW = (width / 2) * 2
         val evenH = (height / 2) * 2
+        val iFrameSec = keyFrameIntervalSec.coerceIn(1, 5)
 
-        val vFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, evenW, evenH).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, videoBitrate)
-            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+        fun createVideoCodec(mime: String): MediaCodec {
+            val fmt = MediaFormat.createVideoFormat(mime, evenW, evenH).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                setInteger(MediaFormat.KEY_BIT_RATE, videoBitrate)
+                setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameSec)
+                try {
+                    setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
+                } catch (_: Throwable) {
+                }
+            }
+            return MediaCodec.createEncoderByType(mime).apply {
+                configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            }
         }
 
-        val vCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC).apply {
-            configure(vFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        val vCodec = if (useHevc) {
+            try {
+                createVideoCodec(MediaFormat.MIMETYPE_VIDEO_HEVC).also {
+                    Log.i(TAG, "Using hardware HEVC (H.265) encoder: ${evenW}x${evenH} @ ${fps}fps, ${videoBitrate / 1000}kbps")
+                }
+            } catch (hevcErr: Throwable) {
+                Log.w(TAG, "HEVC encoder unavailable, falling back to H.264: ${hevcErr.message}")
+                createVideoCodec(MediaFormat.MIMETYPE_VIDEO_AVC)
+            }
+        } else {
+            createVideoCodec(MediaFormat.MIMETYPE_VIDEO_AVC)
         }
         val surface = vCodec.createInputSurface()
         vCodec.start()

@@ -81,10 +81,49 @@ class SettingsFragment : Fragment() {
             if (mode == RecordMode.PLAN_B_SHIZUKU_REALTIME) R.id.btnSettingsModeB else R.id.btnSettingsModeA
         )
 
+        val spaceSaving = AppSettings.isSpaceSavingCallMode(ctx)
+        val useHevc = AppSettings.getUseHevcEncoder(ctx)
         val quality = AppSettings.getVideoQuality(ctx)
-        binding.btnPickQuality.text = if (quality == VideoQuality.HD_720P) "720P" else "1080P"
+        binding.btnPickQuality.text = if (spaceSaving) {
+            "720P（省空间）"
+        } else if (quality == VideoQuality.HD_720P) {
+            "720P"
+        } else {
+            "1080P"
+        }
         val fps = AppSettings.getVideoFps(ctx)
-        binding.btnPickFps.text = "$fps FPS"
+        binding.btnPickFps.text = if (spaceSaving) "15 FPS（省空间）" else "$fps FPS"
+        binding.btnPickQuality.isEnabled = !spaceSaving
+        binding.btnPickFps.isEnabled = !spaceSaving
+        binding.btnPickQuality.alpha = if (spaceSaving) 0.55f else 1.0f
+        binding.btnPickFps.alpha = if (spaceSaving) 0.55f else 1.0f
+
+        binding.switchSpaceSavingMode.setOnCheckedChangeListener(null)
+        binding.switchSpaceSavingMode.isChecked = spaceSaving
+        binding.switchSpaceSavingMode.setOnCheckedChangeListener { _, checked ->
+            AppSettings.setSpaceSavingCallMode(requireContext(), checked)
+            refreshAllUi()
+            Toast.makeText(
+                requireContext(),
+                if (checked) "已开启省空间通话模式（720P · 15FPS · 动态低码率）" else "已关闭省空间通话模式，恢复自定义画质",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        binding.switchUseHevc.setOnCheckedChangeListener(null)
+        binding.switchUseHevc.isChecked = useHevc
+        binding.switchUseHevc.setOnCheckedChangeListener { _, checked ->
+            AppSettings.setUseHevcEncoder(requireContext(), checked)
+            Toast.makeText(
+                requireContext(),
+                if (checked) "已启用 H.265 (HEVC) 硬件编码" else "已切回通用 H.264 编码",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        val freeGb = AppSettings.getAvailableStorageBytes() / (1024.0 * 1024.0 * 1024.0)
+        val lowWarn = if (AppSettings.getAvailableStorageBytes() < AppSettings.LOW_STORAGE_THRESHOLD_BYTES) "（空间偏紧，建议开启省空间模式）" else ""
+        binding.tvStorageFreeHint.text = "当前手机剩余可用空间：%.1f GB%s".format(freeGb, lowWarn)
 
         val saveRel = AppSettings.getSaveRelativeDir(ctx)
         binding.tvSaveLocationSummary.text = "/storage/emulated/0/$saveRel"

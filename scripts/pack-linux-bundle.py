@@ -13,7 +13,7 @@ import tarfile
 import time
 from pathlib import Path
 
-VERSION = "v0.9.2"
+VERSION = "v1.0.0"
 ROOT = Path(__file__).resolve().parent.parent
 REL_APK = ROOT / "release" / f"CallScreenRecorder-{VERSION}-release.apk"
 SHIZUKU_APK = ROOT / "app" / "src" / "main" / "assets" / "shizuku.apk"

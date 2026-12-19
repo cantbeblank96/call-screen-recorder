@@ -316,11 +316,25 @@ class ScreenCaptureService : Service() {
         val audioSource = AppSettings.getAudioSource(applicationContext)
         val audioGain = AppSettings.getAudioGain(applicationContext)
         val quality = AppSettings.getVideoQuality(applicationContext)
-        val fps = AppSettings.getVideoFps(applicationContext)
+        val spaceSaving = AppSettings.isSpaceSavingCallMode(applicationContext)
+        val useHevc = AppSettings.getUseHevcEncoder(applicationContext)
+        val effectiveShortEdge = if (spaceSaving) 720 else quality.maxShortEdge
+        val fps = if (spaceSaving) 15 else AppSettings.getVideoFps(applicationContext)
+        val effectiveBitrate = when {
+            spaceSaving && useHevc -> 1_400_000
+            spaceSaving -> 1_800_000
+            useHevc -> (quality.bitrate * 0.65).toInt()
+            else -> quality.bitrate
+        }
+        val effectiveKeyFrameSec = when {
+            isReplay -> 2
+            spaceSaving -> 4
+            else -> 3
+        }
         val showFloating = AppSettings.getShowFloating(applicationContext) || isReplay
         val replayMinutes = AppSettings.getReplayMinutes(applicationContext)
 
-        val (recW, recH, dpi) = computeRecordingMetrics(quality.maxShortEdge)
+        val (recW, recH, dpi) = computeRecordingMetrics(effectiveShortEdge)
         val sampleRate = AudioSourceOptions.byId(audioSource).recommendedSampleRate
         var pipeReadFd: ParcelFileDescriptor? = null
 
@@ -382,8 +396,10 @@ class ScreenCaptureService : Service() {
                 width = recW,
                 height = recH,
                 dpi = dpi,
-                videoBitrate = quality.bitrate,
+                videoBitrate = effectiveBitrate,
                 fps = fps,
+                useHevc = useHevc,
+                keyFrameIntervalSec = effectiveKeyFrameSec,
                 audioPipeReadFd = pipeReadFd,
                 audioSampleRate = sampleRate,
                 replaySegmentDir = replayDir,

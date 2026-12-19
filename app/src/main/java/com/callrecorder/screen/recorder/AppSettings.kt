@@ -2,6 +2,11 @@ package com.callrecorder.screen.recorder
 
 import android.content.Context
 import android.media.MediaRecorder
+import android.os.Environment
+import android.os.StatFs
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 enum class TriggerMode {
     MANUAL,           // 手动开始/停止
@@ -142,5 +147,48 @@ object AppSettings {
     fun getKnownSaveDirs(context: Context): Set<String> {
         val saved = sp(context).getStringSet("known_save_dirs", null) ?: emptySet()
         return saved + setOf("Movies/CallScreenRecorder", getSaveRelativeDir(context))
+    }
+
+    /**
+     * Space-Saving Call Mode (OFF by default per user preference):
+     * Uses 720P + 15 FPS + dynamic VBR low bitrate (~1.8 Mbps H.264 / ~1.5 Mbps H.265)
+     * cutting recording size to ~1/3 (~150-200 MB per 15 min).
+     */
+    fun isSpaceSavingCallMode(context: Context): Boolean {
+        return sp(context).getBoolean("space_saving_call_mode", false)
+    }
+
+    fun setSpaceSavingCallMode(context: Context, enabled: Boolean) {
+        sp(context).edit().putBoolean("space_saving_call_mode", enabled).apply()
+    }
+
+    /** Optional hardware H.265 (HEVC) video encoding (OFF by default for widest player compatibility). */
+    fun getUseHevcEncoder(context: Context): Boolean {
+        return sp(context).getBoolean("use_hevc_encoder", false)
+    }
+
+    fun setUseHevcEncoder(context: Context, enabled: Boolean) {
+        sp(context).edit().putBoolean("use_hevc_encoder", enabled).apply()
+    }
+
+    const val LOW_STORAGE_THRESHOLD_BYTES: Long = 10L * 1024L * 1024L * 1024L // 10 GiB
+
+    fun getAvailableStorageBytes(): Long {
+        return try {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            stat.availableBytes
+        } catch (_: Throwable) {
+            Long.MAX_VALUE
+        }
+    }
+
+    fun shouldShowLowStoragePromptToday(context: Context): Boolean {
+        val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        return sp(context).getString("low_storage_dismissed_day", "") != today
+    }
+
+    fun markLowStoragePromptDismissedToday(context: Context) {
+        val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        sp(context).edit().putString("low_storage_dismissed_day", today).apply()
     }
 }

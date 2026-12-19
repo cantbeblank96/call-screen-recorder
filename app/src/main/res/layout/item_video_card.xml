@@ -178,7 +178,7 @@
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnTags"
+                android:id="@+id/btnCompress"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_height="36dp"
@@ -194,7 +194,7 @@
                 android:paddingEnd="4dp"
                 android:paddingBottom="0dp"
                 android:singleLine="true"
-                android:text="@string/library_btn_tags"
+                android:text="压缩"
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton

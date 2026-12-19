@@ -13,8 +13,12 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
@@ -25,6 +29,9 @@ import androidx.recyclerview.widget.RecyclerView
 import com.callrecorder.screen.MainActivity
 import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.FragmentLibraryBinding
+import com.callrecorder.screen.mux.TranscodePreset
+import com.callrecorder.screen.mux.VideoTranscoder
+import com.callrecorder.screen.recorder.AppSettings
 import com.callrecorder.screen.recorder.GallerySaver
 import com.callrecorder.screen.recorder.RawVideoRecord
 import com.callrecorder.screen.recorder.RecorderStateHolder
@@ -40,6 +47,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 class LibraryFragment : Fragment() {
 
@@ -68,7 +76,7 @@ class LibraryFragment : Fragment() {
             scope = viewLifecycleOwner.lifecycleScope,
             onPlay = ::playVideo,
             onShare = ::shareVideo,
-            onManageTags = ::showManageTagsDialog,
+            onCompress = ::showCompressConvertDialog,
             onOpenMenu = ::showVideoBottomMenu,
             onSelectionChanged = { count ->
                 if (_binding != null) {
@@ -266,6 +274,7 @@ class LibraryFragment : Fragment() {
 
     private fun showQuickSwipeActionDialog(item: SavedVideoItem) {
         val options = arrayOf(
+            "压缩 / 转换格式（省空间）",
             getString(R.string.library_action_share),
             getString(R.string.library_action_rename),
             getString(R.string.library_action_tags),
@@ -276,11 +285,12 @@ class LibraryFragment : Fragment() {
             .setTitle(item.displayName)
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> shareVideo(item)
-                    1 -> promptRenameVideo(item)
-                    2 -> showManageTagsDialog(item)
-                    3 -> showVideoDetailsDialog(item)
-                    4 -> promptDeleteVideo(item)
+                    0 -> showCompressConvertDialog(item)
+                    1 -> shareVideo(item)
+                    2 -> promptRenameVideo(item)
+                    3 -> showManageTagsDialog(item)
+                    4 -> showVideoDetailsDialog(item)
+                    5 -> promptDeleteVideo(item)
                 }
             }
             .setNegativeButton(getString(R.string.common_cancel), null)
@@ -308,9 +318,10 @@ class LibraryFragment : Fragment() {
         container.addView(header)
 
         val actions = listOf(
+            "压缩 / 转换格式（瘦身 · 提取音频）" to { showCompressConvertDialog(item) },
             getString(if (pinned) R.string.library_action_unpin else R.string.library_action_pin) to {
                 val nowPinned = VideoMetaStore.togglePin(ctx, item.id)
-                toast(getString(if (nowPinned) R.string.library_pinned_badge else R.string.library_swipe_unpin))
+                toast(getString(if (pinned) R.string.library_swipe_unpin else R.string.library_pinned_badge))
                 applyFilter()
             },
             getString(R.string.library_action_tags) to { showManageTagsDialog(item) },
@@ -596,6 +607,224 @@ class LibraryFragment : Fragment() {
             }
             .setNegativeButton("取消", null)
             .show()
+    }
+
+    private fun showCompressConvertDialog(item: SavedVideoItem) {
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val origMb = item.sizeBytes / (1024.0 * 1024.0)
+        val presets = TranscodePreset.entries
+        var selectedIdx = 0
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), dp(4))
+        }
+
+        val infoTv = TextView(ctx).apply {
+            val durSec = (item.durationMs / 1000L).coerceAtLeast(0L)
+            val freeGb = AppSettings.getAvailableStorageBytes() / (1024.0 * 1024.0 * 1024.0)
+            text = "原文件：${item.displayName}\n当前大小：%.1f MB · 时长 %02d:%02d · 手机剩余 %.1f GB".format(
+                origMb, durSec / 60, durSec % 60, freeGb
+            )
+            textSize = 12.5f
+            alpha = 0.82f
+            setPadding(0, 0, 0, dp(10))
+        }
+        root.addView(infoTv)
+
+        val radioGroup = RadioGroup(ctx).apply {
+            orientation = RadioGroup.VERTICAL
+        }
+        presets.forEachIndexed { idx, preset ->
+            val rb = RadioButton(ctx).apply {
+                id = View.generateViewId()
+                text = "${preset.title}\n${preset.subtitle}"
+                textSize = 13f
+                setPadding(dp(6), dp(8), dp(4), dp(8))
+                tag = idx
+                isChecked = idx == 0
+            }
+            radioGroup.addView(rb)
+        }
+        radioGroup.setOnCheckedChangeListener { group, checkedId ->
+            val btn = group.findViewById<RadioButton>(checkedId)
+            selectedIdx = (btn?.tag as? Int) ?: 0
+        }
+        root.addView(radioGroup)
+
+        val cbDeleteOrig = CheckBox(ctx).apply {
+            text = "转换成功后删除原大文件以释放空间"
+            textSize = 13f
+            isChecked = false
+            setPadding(0, dp(8), 0, 0)
+        }
+        root.addView(cbDeleteOrig)
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("视频压缩与格式转换")
+            .setView(root)
+            .setPositiveButton("开始处理") { _, _ ->
+                runTranscodeJob(item, presets[selectedIdx], cbDeleteOrig.isChecked)
+            }
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .show()
+    }
+
+    private fun runTranscodeJob(
+        item: SavedVideoItem,
+        preset: TranscodePreset,
+        deleteOriginalOnSuccess: Boolean
+    ) {
+        val ctx = requireContext()
+        val appCtx = ctx.applicationContext
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val cancelled = AtomicBoolean(false)
+
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(14), dp(22), dp(10))
+        }
+        val tvStatus = TextView(ctx).apply {
+            text = "正在准备硬件引擎（${preset.title}）…"
+            textSize = 13.5f
+            setPadding(0, 0, 0, dp(10))
+        }
+        val progressBar = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = false
+            max = 100
+            progress = 0
+        }
+        val tvPct = TextView(ctx).apply {
+            text = "0%"
+            textSize = 12.5f
+            alpha = 0.75f
+            setPadding(0, dp(6), 0, 0)
+        }
+        box.addView(tvStatus)
+        box.addView(progressBar)
+        box.addView(tvPct)
+
+        val progressDialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(if (preset.isAudioOnly) "正在提取纯语音音频" else "正在硬件压缩视频")
+            .setView(box)
+            .setCancelable(false)
+            .setNegativeButton("取消") { _, _ ->
+                cancelled.set(true)
+            }
+            .show()
+
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            val baseName = item.displayName.substringBeforeLast('.')
+            val ext = if (preset.isAudioOnly) "m4a" else "mp4"
+            val outDisplayName = "${baseName}${preset.suffix}.$ext"
+            val tmpFile = File(appCtx.cacheDir, "transcode_${System.currentTimeMillis()}.$ext")
+
+            val result = VideoTranscoder.transcode(
+                context = appCtx,
+                inputUri = item.uri,
+                outputFile = tmpFile,
+                preset = preset,
+                isCancelled = { cancelled.get() },
+                onProgress = { pct ->
+                    activity?.runOnUiThread {
+                        if (progressDialog.isShowing) {
+                            progressBar.progress = pct
+                            tvPct.text = "$pct%"
+                            tvStatus.text = if (preset.isAudioOnly) {
+                                "正在无损封装语音轨…"
+                            } else {
+                                "正在硬解硬编压缩（保留原音质）…"
+                            }
+                        }
+                    }
+                }
+            )
+
+            var savedUri: Uri? = null
+            var deletedOrig = false
+            if (result.ok && result.outputFile != null) {
+                savedUri = if (preset.isAudioOnly) {
+                    GallerySaver.saveAudioToMusic(appCtx, result.outputFile, outDisplayName)
+                } else {
+                    GallerySaver.saveVideoToGallery(appCtx, result.outputFile, outDisplayName)
+                }
+                if (savedUri != null && deleteOriginalOnSuccess) {
+                    deletedOrig = GallerySaver.deleteVideo(appCtx, item.uri)
+                    if (deletedOrig) VideoMetaStore.removeMeta(appCtx, item.id)
+                }
+            }
+            tmpFile.delete()
+
+            withContext(Dispatchers.Main) {
+                if (progressDialog.isShowing) progressDialog.dismiss()
+                if (!isAdded) return@withContext
+
+                if (cancelled.get()) {
+                    toast("已取消处理")
+                    return@withContext
+                }
+                if (!result.ok || savedUri == null) {
+                    MaterialAlertDialogBuilder(requireContext())
+                        .setTitle("处理未完成")
+                        .setMessage(result.error.ifEmpty { "保存到媒体库失败，请检查剩余空间是否充足。" })
+                        .setPositiveButton("确定", null)
+                        .show()
+                    return@withContext
+                }
+
+                val origMb = item.sizeBytes / (1024.0 * 1024.0)
+                val newMb = result.outputSizeBytes / (1024.0 * 1024.0)
+                val savedPct = if (item.sizeBytes > 0L) {
+                    ((1.0 - result.outputSizeBytes.toDouble() / item.sizeBytes.toDouble()) * 100.0)
+                } else 0.0
+                val savedPathHint = if (preset.isAudioOnly) {
+                    "/storage/emulated/0/Music/CallScreenRecorder/$outDisplayName"
+                } else {
+                    "/storage/emulated/0/${GallerySaver.getCurrentRelativeDir(appCtx)}/$outDisplayName"
+                }
+
+                val summary = buildString {
+                    append("输出文件：$outDisplayName\n")
+                    append("编码规格：${result.actualCodecLabel}\n")
+                    append("体积变化：%.2f MB → %.2f MB".format(origMb, newMb))
+                    if (savedPct > 0.5) append("（节省 %.1f%%）\n".format(savedPct)) else append("\n")
+                    append("保存位置：$savedPathHint")
+                    if (deletedOrig) append("\n已自动删除原大文件，释放 %.1f MB 空间。".format(origMb))
+                }
+
+                loadVideos()
+                val mime = if (preset.isAudioOnly) "audio/mp4" else "video/mp4"
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(if (preset.isAudioOnly) "纯语音音频提取完成" else "视频压缩完成")
+                    .setMessage(summary)
+                    .setPositiveButton("分享") { _, _ ->
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = mime
+                            putExtra(Intent.EXTRA_STREAM, savedUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(intent, "分享文件"))
+                    }
+                    .setNeutralButton("播放") { _, _ ->
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(savedUri, mime)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(intent)
+                        } catch (_: Throwable) {
+                            toast("未找到可播放此格式的播放器")
+                        }
+                    }
+                    .setNegativeButton("完成", null)
+                    .show()
+            }
+        }
     }
 
     private fun toast(msg: String) {

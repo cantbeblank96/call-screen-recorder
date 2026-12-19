@@ -26,7 +26,7 @@ class VideoLibraryAdapter(
     private val scope: CoroutineScope,
     private val onPlay: (SavedVideoItem) -> Unit,
     private val onShare: (SavedVideoItem) -> Unit,
-    private val onManageTags: (SavedVideoItem) -> Unit,
+    private val onCompress: (SavedVideoItem) -> Unit,
     private val onOpenMenu: (SavedVideoItem) -> Unit,
     private val onSelectionChanged: (Int) -> Unit
 ) : RecyclerView.Adapter<VideoLibraryAdapter.VideoViewHolder>() {
@@ -180,7 +180,7 @@ class VideoLibraryAdapter(
             }
             b.btnPlay.setOnClickListener { onPlay(item) }
             b.btnShare.setOnClickListener { onShare(item) }
-            b.btnTags.setOnClickListener { onManageTags(item) }
+            b.btnCompress.setOnClickListener { onCompress(item) }
             b.btnMore.setOnClickListener { onOpenMenu(item) }
         }
 

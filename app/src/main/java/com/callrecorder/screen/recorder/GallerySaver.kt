@@ -71,6 +71,39 @@ object GallerySaver {
         }
     }
 
+    fun saveAudioToMusic(context: Context, sourceFile: File, displayName: String): Uri? {
+        if (!sourceFile.exists() || sourceFile.length() == 0L) return null
+        val targetDir = "Music/CallScreenRecorder"
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Audio.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Audio.Media.RELATIVE_PATH, targetDir)
+                put(MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+        }
+        val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        return try {
+            resolver.openOutputStream(uri)?.use { out ->
+                FileInputStream(sourceFile).use { input ->
+                    input.copyTo(out, bufferSize = 64 * 1024)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val done = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
+                resolver.update(uri, done, null, null)
+            }
+            uri
+        } catch (_: Throwable) {
+            try {
+                resolver.delete(uri, null, null)
+            } catch (_: Throwable) {
+            }
+            null
+        }
+    }
+
     fun listSavedVideos(context: Context, limit: Int = 100): List<SavedVideoItem> {
         val result = mutableListOf<SavedVideoItem>()
         val knownDirs = AppSettings.getKnownSaveDirs(context).toList()
