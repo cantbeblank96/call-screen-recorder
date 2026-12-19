@@ -29,6 +29,7 @@ import com.callrecorder.screen.sponsor.FeedbackDraft
 import com.callrecorder.screen.sponsor.FeedbackQuotaState
 import com.callrecorder.screen.sponsor.FeedbackStore
 import com.callrecorder.screen.sponsor.FeedbackSubmitOutcome
+import com.callrecorder.screen.sponsor.SponsorManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -60,6 +61,8 @@ class FeedbackActivity : AppCompatActivity() {
     private var isSubmitting = false
 
     // UI references
+    private lateinit var cardSponsorPriority: MaterialCardView
+    private lateinit var tvSponsorPriorityBody: TextView
     private lateinit var tvQuotaSummary: TextView
     private lateinit var cardBlockWarning: MaterialCardView
     private lateinit var tvBlockWarningBody: TextView
@@ -183,6 +186,33 @@ class FeedbackActivity : AppCompatActivity() {
             setPadding(dp(14), dp(14), dp(14), dp(28))
         }
 
+        // 0. Sponsor Priority VIP Banner (shown when user is a sponsor)
+        cardSponsorPriority = createCard().apply {
+            setCardBackgroundColor(0xFFFFF7ED.toInt())
+            strokeColor = 0xFFF59E0B.toInt()
+            strokeWidth = dp(1)
+            visibility = View.GONE
+        }
+        val vipCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+        }
+        vipCol.addView(TextView(this).apply {
+            text = "⭐ 赞助者专属优先处理通道"
+            textSize = 13.5f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFB45309.toInt())
+        })
+        tvSponsorPriorityBody = TextView(this).apply {
+            textSize = 12f
+            setTextColor(0xFF92400E.toInt())
+            setPadding(0, dp(3), 0, 0)
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }
+        vipCol.addView(tvSponsorPriorityBody)
+        cardSponsorPriority.addView(vipCol)
+        contentCol.addView(cardSponsorPriority)
+
         // 1. Quota & Server Status Card
         val statusCard = createCard().apply {
             setCardBackgroundColor(Color.WHITE)
@@ -206,7 +236,7 @@ class FeedbackActivity : AppCompatActivity() {
         }
         statusCol.addView(tvQuotaSummary)
         statusCard.addView(statusCol)
-        contentCol.addView(statusCard)
+        contentCol.addView(statusCard, marginTopParams(8))
 
         // 2. Backlog / Quota Warning Banner (shown when blocked)
         cardBlockWarning = createCard().apply {
@@ -576,8 +606,19 @@ class FeedbackActivity : AppCompatActivity() {
 
     private fun renderQuotaUi() {
         val q = quotaState
+        val localSupporter = SponsorManager.getSupporterStatus(applicationContext)
+        val effectiveSponsor = q.isSponsor || localSupporter.totalAmountFen > 0L
+        val effectiveFen = maxOf(q.sponsorAmountFen, localSupporter.totalAmountFen)
+        if (effectiveSponsor) {
+            cardSponsorPriority.visibility = View.VISIBLE
+            tvSponsorPriorityBody.text =
+                "感谢您的支持（累计赞助 ${SponsorManager.formatYuan(effectiveFen)}）！您提交的所有反馈将在服务端自动置顶，享有优先排查与修复排期。"
+        } else {
+            cardSponsorPriority.visibility = View.GONE
+        }
+
         if (q.offline) {
-            tvQuotaSummary.text = "当前离线或云端暂不可达 · 字数限制 ${q.minTextLength}~${q.maxTextLength} 字 · 最多 ${q.maxImages} 张图片\n您可以先保存至本地草稿，联网后一键提交。"
+            tvQuotaSummary.text = "当前离线或云端暂不可达 · 字数限制 ${q.minTextLength}~${q.maxTextLength} 字 · 最多 ${q.maxImages} 张图片\n⭐ 赞助支持过的用户提交的反馈将优先处理；您可先保存至本地草稿，联网后一键提交。"
         } else {
             val statusWord = if (q.canSubmitNow) "✅ 云端通道畅通，可直接提交" else "⏳ 当前暂缓提交（建议先存本地草稿）"
             tvQuotaSummary.text = buildString {
@@ -586,6 +627,9 @@ class FeedbackActivity : AppCompatActivity() {
                 append("我的未解决：${q.userOpenCount} / ${q.userOpenLimit} 条\n")
                 append("全服待处理：${q.globalOpenCount} / ${q.globalOpenLimit} 条  ·  ")
                 append("字数 ${q.minTextLength}~${q.maxTextLength} 字 · 图片 ≤${q.maxImages} 张")
+                if (!effectiveSponsor) {
+                    append("\n⭐ 优先机制：赞助支持过的用户提交的反馈将优先排期处理，普通用户反馈也会认真跟进。")
+                }
             }
         }
 
@@ -657,12 +701,119 @@ class FeedbackActivity : AppCompatActivity() {
                 message = quotaState.blockMessage,
                 allowRetryServer = true,
                 onSaveLocal = { saveCurrentFormAsDraft(quotaState.blockReason) },
-                onRetryServer = { executeCloudSubmit(selectedCategory, content, contact, attachedImagePaths.toList(), editingDraftId) }
+                onRetryServer = {
+                    promptSystemInfoAndSubmit(
+                        category = selectedCategory,
+                        content = content,
+                        contact = contact,
+                        imagePaths = attachedImagePaths.toList(),
+                        draftIdToDeleteOnSuccess = editingDraftId,
+                        fromDraftCard = false
+                    )
+                }
             )
             return
         }
 
-        executeCloudSubmit(selectedCategory, content, contact, attachedImagePaths.toList(), editingDraftId)
+        promptSystemInfoAndSubmit(
+            category = selectedCategory,
+            content = content,
+            contact = contact,
+            imagePaths = attachedImagePaths.toList(),
+            draftIdToDeleteOnSuccess = editingDraftId,
+            fromDraftCard = false
+        )
+    }
+
+    /**
+     * Transparently lays out every single technical system-info field before submitting,
+     * explaining why it helps developers reproduce & test on the exact ROM/Android version,
+     * and letting the user explicitly opt in or opt out.
+     */
+    private fun promptSystemInfoAndSubmit(
+        category: String,
+        content: String,
+        contact: String,
+        imagePaths: List<String>,
+        draftIdToDeleteOnSuccess: String?,
+        fromDraftCard: Boolean
+    ) {
+        val sysInfo = FeedbackStore.collectTransparentSystemInfo(applicationContext)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+        }
+        container.addView(TextView(this).apply {
+            text = "为了方便开发者在相同机型与系统版本上精准复现和测试您遇到的问题，您可以选择是否将以下本机系统环境信息随本次反馈一并上传（绝不包含手机号、IMEI、通讯录或任何个人隐私数据）："
+            textSize = 12.5f
+            setTextColor(0xFF334155.toInt())
+            setLineSpacing(dp(2).toFloat(), 1f)
+        })
+
+        val scrollBox = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(250)
+            ).apply { topMargin = dp(10) }
+            background = GradientDrawable().apply {
+                setColor(0xFFF8FAFC.toInt())
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), 0xFFCBD5E1.toInt())
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val infoListCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sysInfo.forEach { (k, v) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            row.addView(TextView(this).apply {
+                text = "• $k："
+                textSize = 12f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(0xFF0F172A.toInt())
+            })
+            row.addView(TextView(this).apply {
+                text = v
+                textSize = 12f
+                setTextColor(0xFF475569.toInt())
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            infoListCol.addView(row)
+        }
+        scrollBox.addView(infoListCol)
+        container.addView(scrollBox)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("📱 是否一并附带本机系统信息？")
+            .setView(container)
+            .setPositiveButton("✅ 附带以上信息并提交") { _, _ ->
+                executeCloudSubmit(
+                    category = category,
+                    content = content,
+                    contact = contact,
+                    imagePaths = imagePaths,
+                    draftIdToDeleteOnSuccess = draftIdToDeleteOnSuccess,
+                    fromDraftCard = fromDraftCard,
+                    includeSystemInfo = true,
+                    systemInfoMap = sysInfo
+                )
+            }
+            .setNeutralButton("🔒 不附带，仅提交反馈") { _, _ ->
+                executeCloudSubmit(
+                    category = category,
+                    content = content,
+                    contact = contact,
+                    imagePaths = imagePaths,
+                    draftIdToDeleteOnSuccess = draftIdToDeleteOnSuccess,
+                    fromDraftCard = fromDraftCard,
+                    includeSystemInfo = false,
+                    systemInfoMap = null
+                )
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     private fun executeCloudSubmit(
@@ -671,7 +822,9 @@ class FeedbackActivity : AppCompatActivity() {
         contact: String,
         imagePaths: List<String>,
         draftIdToDeleteOnSuccess: String?,
-        fromDraftCard: Boolean = false
+        fromDraftCard: Boolean = false,
+        includeSystemInfo: Boolean = false,
+        systemInfoMap: Map<String, String>? = null
     ) {
         if (isSubmitting) return
         isSubmitting = true
@@ -684,7 +837,9 @@ class FeedbackActivity : AppCompatActivity() {
                 category = category,
                 content = content,
                 contact = contact,
-                imagePaths = imagePaths
+                imagePaths = imagePaths,
+                includeSystemInfo = includeSystemInfo,
+                systemInfoMap = systemInfoMap
             )
             withContext(Dispatchers.Main) {
                 isSubmitting = false
@@ -701,9 +856,10 @@ class FeedbackActivity : AppCompatActivity() {
                         renderQuotaUi()
                         renderLocalDrafts()
                         renderCloudHistory()
+                        val priNote = if (outcome.isSponsor) "（已进入⭐赞助者优先队列）" else ""
                         Toast.makeText(
                             this@FeedbackActivity,
-                            "🎉 反馈 #${outcome.feedbackId} 已成功提交至云端！感谢您的建议",
+                            "🎉 反馈 #${outcome.feedbackId} 已提交至云端$priNote！",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -832,7 +988,7 @@ class FeedbackActivity : AppCompatActivity() {
                         ).show()
                         return@setOnClickListener
                     }
-                    executeCloudSubmit(
+                    promptSystemInfoAndSubmit(
                         category = d.category,
                         content = d.content,
                         contact = d.contact,
@@ -940,10 +1096,11 @@ class FeedbackActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         topRow.addView(TextView(this).apply {
-            text = "#${f.id} · ${FeedbackStore.categoryLabel(f.category)}"
+            val vipPrefix = if (f.isSponsor) "⭐优先 · " else ""
+            text = "$vipPrefix#${f.id} · ${FeedbackStore.categoryLabel(f.category)}"
             textSize = 12.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF0F172A.toInt())
+            setTextColor(if (f.isSponsor) 0xFFB45309.toInt() else 0xFF0F172A.toInt())
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         topRow.addView(TextView(this).apply {
@@ -961,7 +1118,8 @@ class FeedbackActivity : AppCompatActivity() {
 
         col.addView(TextView(this).apply {
             val imgSuffix = if (f.imageCount > 0) " · 🖼️ 附 ${f.imageCount} 张图" else ""
-            text = "${fmt.format(Date(f.createdAtSec * 1000L))}$imgSuffix"
+            val sysSuffix = if (f.hasSystemInfo) " · 📱 附系统信息" else " · 🔒 未附系统信息"
+            text = "${fmt.format(Date(f.createdAtSec * 1000L))}$imgSuffix$sysSuffix"
             textSize = 11f
             setTextColor(0xFF64748B.toInt())
             setPadding(0, dp(3), 0, dp(6))

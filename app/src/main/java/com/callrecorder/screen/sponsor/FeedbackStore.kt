@@ -4,9 +4,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import rikka.shizuku.Shizuku
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -15,6 +19,7 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
@@ -35,6 +40,9 @@ data class CloudFeedbackItem(
     val category: String,
     val content: String,
     val imageCount: Int,
+    val isSponsor: Boolean = false,
+    val priority: Int = 0,
+    val hasSystemInfo: Boolean = false,
     val status: String, // "OPEN" | "RESOLVED"
     val adminReply: String,
     val createdAtSec: Long,
@@ -54,6 +62,8 @@ data class FeedbackQuotaState(
     val minTextLength: Int = 10,
     val maxTextLength: Int = 500,
     val maxImages: Int = 3,
+    val isSponsor: Boolean = false,
+    val sponsorAmountFen: Long = 0L,
     val myFeedbacks: List<CloudFeedbackItem> = emptyList(),
     val offline: Boolean = false
 )
@@ -62,6 +72,8 @@ sealed class FeedbackSubmitOutcome {
     data class Success(
         val feedbackId: Int,
         val imageCount: Int,
+        val isSponsor: Boolean,
+        val hasSystemInfo: Boolean,
         val quota: FeedbackQuotaState?
     ) : FeedbackSubmitOutcome()
 
@@ -263,6 +275,46 @@ object FeedbackStore {
         }.getOrNull()
     }
 
+    /**
+     * Collects purely technical, non-PII system environment details to display transparently
+     * to the user before requesting consent to attach them to a feedback report.
+     */
+    fun collectTransparentSystemInfo(context: Context): LinkedHashMap<String, String> {
+        val map = LinkedHashMap<String, String>()
+        map["设备品牌与型号"] = "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})"
+        map["Android 版本"] = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+        map["系统 ROM / 版本号"] = Build.DISPLAY.orEmpty().ifBlank { "未知" }
+        map["安全补丁日期"] = Build.VERSION.SECURITY_PATCH.orEmpty().ifBlank { "未知" }
+        map["CPU 架构 (ABI)"] = Build.SUPPORTED_ABIS.joinToString(", ").ifBlank { "未知" }
+
+        val dm = context.resources.displayMetrics
+        map["屏幕分辨率与密度"] = "${dm.widthPixels} × ${dm.heightPixels} (${dm.densityDpi} dpi)"
+
+        val pkgInfo = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+        val verName = pkgInfo?.versionName ?: "1.3.1"
+        val verCode = if (Build.VERSION.SDK_INT >= 28) pkgInfo?.longVersionCode ?: 0L else @Suppress("DEPRECATION") (pkgInfo?.versionCode?.toLong() ?: 0L)
+        map["App 版本"] = "v$verName (code $verCode)"
+        map["系统语言环境"] = Locale.getDefault().toLanguageTag()
+
+        val freeGbText = runCatching {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val freeGb = stat.availableBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+            String.format(Locale.US, "%.2f GB", freeGb)
+        }.getOrDefault("未知")
+        map["内部剩余存储空间"] = freeGbText
+
+        val shizukuText = runCatching {
+            val binderAlive = Shizuku.pingBinder()
+            when {
+                !binderAlive -> "未启动 / 未连接"
+                Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED -> "运行中且已授权"
+                else -> "运行中（未授权本应用）"
+            }
+        }.getOrDefault("未检测")
+        map["Shizuku 引擎状态"] = shizukuText
+        return map
+    }
+
     // -----------------------------------------------------------------------
     // Cloud API Calls
     // -----------------------------------------------------------------------
@@ -314,7 +366,9 @@ object FeedbackStore {
         category: String,
         content: String,
         contact: String,
-        imagePaths: List<String>
+        imagePaths: List<String>,
+        includeSystemInfo: Boolean = false,
+        systemInfoMap: Map<String, String>? = null
     ): FeedbackSubmitOutcome {
         return try {
             val base = EndpointResolver.resolveActiveEndpoint(context)
@@ -339,12 +393,18 @@ object FeedbackStore {
 
             val payload = JSONObject().apply {
                 put("device_hash", SponsorManager.getAnonymousDeviceHash(context))
-                put("device_name", SponsorManager.getDeviceDisplayName())
+                put("device_name", if (includeSystemInfo) SponsorManager.getDeviceDisplayName() else "")
                 put("app_version", appVer)
                 put("category", category)
                 put("content", content.trim())
                 put("contact", contact.trim())
                 put("images_b64", imagesArr)
+                put("include_system_info", includeSystemInfo)
+                if (includeSystemInfo && !systemInfoMap.isNullOrEmpty()) {
+                    put("system_info", JSONObject().apply {
+                        systemInfoMap.forEach { (k, v) -> put(k, v) }
+                    })
+                }
             }
 
             val conn = (URL("$base/api/feedback/submit").openConnection() as HttpURLConnection).apply {
@@ -369,6 +429,8 @@ object FeedbackStore {
                 return FeedbackSubmitOutcome.Success(
                     feedbackId = json.optInt("feedback_id", 0),
                     imageCount = json.optInt("image_count", 0),
+                    isSponsor = json.optBoolean("is_sponsor", false),
+                    hasSystemInfo = json.optBoolean("has_system_info", false),
                     quota = quotaObj?.let { parseQuotaJson(it) }
                 )
             }
@@ -415,6 +477,9 @@ object FeedbackStore {
                     category = f.optString("category", "OTHER"),
                     content = f.optString("content", ""),
                     imageCount = f.optInt("image_count", 0),
+                    isSponsor = f.optBoolean("is_sponsor", false),
+                    priority = f.optInt("priority", 0),
+                    hasSystemInfo = f.optBoolean("has_system_info", false),
                     status = f.optString("status", "OPEN"),
                     adminReply = f.optString("admin_reply", ""),
                     createdAtSec = f.optLong("created_at", 0L),
@@ -435,6 +500,8 @@ object FeedbackStore {
             minTextLength = o.optInt("min_text_length", DEFAULT_MIN_TEXT_LEN),
             maxTextLength = o.optInt("max_text_length", DEFAULT_MAX_TEXT_LEN),
             maxImages = o.optInt("max_images", DEFAULT_MAX_IMAGES),
+            isSponsor = o.optBoolean("is_sponsor", false),
+            sponsorAmountFen = o.optLong("sponsor_amount_fen", 0L),
             myFeedbacks = list,
             offline = false
         )

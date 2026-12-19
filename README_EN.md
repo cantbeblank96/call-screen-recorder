@@ -21,6 +21,56 @@
   ⚡ Official Afdian Creator Page (100% Free &amp; Open Source · Voluntary Sponsorship): <a href="https://afdian.com/a/hsukevin96">https://afdian.com/a/hsukevin96</a>
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-10%2B%20(API%2029--35)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 10+" />
+  <img src="https://img.shields.io/badge/Root-Rootless%20(Shizuku)-0EA5E9?style=flat-square" alt="Rootless" />
+  <img src="https://img.shields.io/badge/License-Non--Commercial%20Source--Available-F59E0B?style=flat-square" alt="License" />
+  <img src="https://img.shields.io/badge/Ads-Zero%20Ad%20SDKs-10B981?style=flat-square" alt="Zero Ad SDK" />
+</p>
+
+---
+
+## 📱 Screenshots (Real Device)
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/01-record-home.png" width="200" alt="Record Home & Trigger Modes" /><br/>
+      <sub><b>Record Home · 3 Modes</b><br/>Shizuku Ready · Invisible Pill</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/02-tree-canvas-demo.png" width="200" alt="Full-Screen Tree Canvas" /><br/>
+      <sub><b>Full-Screen Tree Canvas</b><br/>Pan &amp; Zoom · Ghost Empty Nodes</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/07-demo-mode.png" width="200" alt="Interactive Demo Mode" /><br/>
+      <sub><b>6-Step Interactive Sandbox</b><br/>Learn Safely Without Touching Files</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/03-me-account.png" width="200" alt="Me Tab & Multi-Device Slots" /><br/>
+      <sub><b>Me Tab &amp; Account Center</b><br/>30-Day Welcome Bonus · Multi-Device</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/04-sponsor-center.png" width="200" alt="Pixel-Art Sponsor Center" /><br/>
+      <sub><b>Pixel-Art Voluntary Sponsor</b><br/>Cumulative ¥10 = Permanent Slot</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/05-feedback-center.png" width="200" alt="Feedback Center & Local Drafts" /><br/>
+      <sub><b>Feedback &amp; Local Draft Box</b><br/>Backlog Guard · Sponsor Priority</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/06-feedback-sysinfo-consent.png" width="200" alt="Transparent System Info Consent" /><br/>
+      <sub><b>Transparent System Info Opt-In</b><br/>Every Field Shown Before Upload</sub>
+    </td>
+    <td align="center" width="25%">
+      <br/><b>✨ Native Built-In Media Suite</b><br/><br/>
+      <sub>• Background H.265 / H.264 Compress<br/>• Lossless M4A Audio Extraction<br/>• Lossless &amp; Frame-Accurate Trim<br/>• GPU GLES20 Region Mosaic<br/>• One-Click Folder Migration<br/>• CN / TW / EN Localization</sub>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## Key Features
@@ -49,7 +99,7 @@
 * **Modern Gallery & Tree-Based Video Groups**: instant search by filename, `#tag`, date, or operation; smart date section grouping & sorting (newest / largest / longest); organizes original clips and all derived versions (compressed, trimmed, mosaiced, extracted audio) as expandable **Tree View / List View** groups with detached **Empty Node** retention whenever a parent file with children is deleted.
 * **Pure-Native Background Media Suite (Zero FFmpeg Bloat)**: background foreground-service queue for **H.265/H.264 compression**, **lossless M4A audio extraction**, **fast lossless & frame-accurate video trimming**, and a **full-screen GPU GLES20 region mosaic / privacy redaction editor** (multi-region touch box drawing, pixelate or solid mask, optional time window).
 * Built-in **Per-Device Setup Wizard & Interactive Demo Mode**: detects your phone brand/Android version with tailored step-by-step instructions; includes a 6-step zero-risk interactive sandbox tutorial (with demo pan/zoom tree canvas) and one-click historical video migration when changing save folder;
-* **User Feedback & Suggestions Center** (*Me → Support Open Source → 💬 Feedback & Suggestions*): submit directly to the cloud (`10–500` chars, up to `3` auto-compressed screenshots, weekly frequency limit) with **unresolved backlog protection & local draft box** — when the server backlog or your unresolved queue is full (or offline), it guides you to save locally with images intact and submit in one tap once prior issues are resolved;
+* **User Feedback & Suggestions Center** (*Me → Support Open Source → 💬 Feedback & Suggestions*): submit directly to the cloud (`10–500` chars, up to `3` auto-compressed screenshots, weekly frequency limit); before every cloud submission, **transparently lists all technical system-info fields** (zero PII) so users can explicitly opt in or opt out to aid reproduction; includes **unresolved backlog protection & local draft box** (auto-prompts saving locally when server/personal open queues are full or offline) and **priority triage for voluntary sponsors**;
 * **Transparent Voluntary Sponsorship** (see [notes/sponsorship-plan.md](notes/sponsorship-plan.md)): zero third-party ad SDKs, pixel-art 4-tier Sponsor Center (Candy ¥1 / Bread ¥3 / Coffee ¥10 / Custom Red Packet), **cumulative ¥10 permanent device slots**, 6 distinct pure-Canvas celebration animations, a **replayable Milestone Badge Wall + personal history**, and a **live Supporter Leaderboard**.
 
 ---
@@ -59,6 +109,28 @@
 During an active VoIP call (`AudioManager.MODE_IN_COMMUNICATION`), Android prevents regular third-party apps from sharing the microphone (either throwing an error or delivering all-zero silence) and blocks `AudioPlaybackCapture` from capturing `USAGE_VOICE_COMMUNICATION` streams.
 
 In **Plan B**, Shizuku runs a persistent local service under ADB Shell (`com.android.shell`, UID 2000), which on Android 11+ holds `RECORD_AUDIO` and `CAPTURE_AUDIO_OUTPUT`. CallScreenRecorder binds a `Shizuku.UserService`, initializes a valid `com.android.shell` `AttributionSource` / `ContextImpl` for Android 12+, captures audio without disrupting the WeChat call, and pipes PCM frames back for real-time AAC + H.264 muxing.
+
+```mermaid
+flowchart LR
+    A["📱 WeChat / QQ / DingTalk VoIP Call<br/>(MODE_IN_COMMUNICATION)"] --> B["🛡️ Shizuku UserService<br/>(UID 2000 · com.android.shell)"]
+    A --> C["🎥 MediaProjection<br/>H.264 / H.265 HW Encoder"]
+    B -->|"ParcelFileDescriptor<br/>Live PCM Pipe"| D["🎛️ MediaMuxer<br/>Real-Time A/V Sync"]
+    C --> D
+    D -->|"Manual / Auto Full"| E["📂 System Gallery & Tree Library<br/>Movies/CallScreenRecorder/"]
+    D -->|"Replay Buffer Mode"| F["⏪ Rolling 30s Segment Ring<br/>(Last 1–30 Minutes)"]
+    F -->|"Tap Save or Post-Call Confirm"| E
+    F -->|"Confirm Discard"| G["🗑️ Auto-Prune Storage"]
+```
+
+### Tree-Based Video Groups & Ghost Empty Node Protection
+
+```mermaid
+flowchart TD
+    R["🎬 Important_Call_Original.mp4 (480 MB)"] --> C["⬜ Empty Node: Deleted Compressed File<br/>(Retained as Skeleton While Children Exist)"]
+    R --> A["🎙️ Voice_Archive.m4a (7 MB · Lossless Audio)"]
+    C --> T["✂️ Key_Clip_02m-08m.mp4 (52 MB · Trimmed)"]
+    T --> M["🟪 Redacted_Share.mp4 (46 MB · GPU Mosaic)"]
+```
 
 ---
 
@@ -105,7 +177,7 @@ In **Plan B**, Shizuku runs a persistent local service under ADB Shell (`com.and
 * ❌ **No Paid Tiers or Limits**: No recording duration caps, no Replay Buffer trial limits, no watermarks, no locked resolutions, no login or phone number required.
 * ❌ **No Ad SDKs**: Zero third-party ad networks, zero analytics SDKs, zero tracking.
 * 💖 **Voluntary Sponsorship Only**: If you find this app helpful and want to help cover server/maintenance costs, you can optionally support the author in `Me → Sponsor Center` or on Afdian ([https://afdian.com/a/hsukevin96](https://afdian.com/a/hsukevin96)) — Candy ¥1 / Bread ¥3 / Coffee ¥10 / Red Packet.
-* ✨ **Thank-You Perks**: Voluntary sponsors can dismiss the polite monthly splash notice (capped at 4/month; cumulative ¥10 auto-upgrades to Lifetime), unlock **6 distinct pure-Canvas celebration animations**, collect **replayable Milestone Badges**, view their sponsorship history, and optionally appear on the **Supporter Leaderboard**. Non-sponsors enjoy the exact same full feature set.
+* ✨ **Thank-You Perks**: Voluntary sponsors can dismiss the polite monthly splash notice (capped at 4/month; cumulative ¥10 auto-upgrades to Lifetime), enjoy **priority feedback triage**, unlock **6 distinct pure-Canvas celebration animations**, collect **replayable Milestone Badges**, view their sponsorship history, and optionally appear on the **Supporter Leaderboard**. Non-sponsors enjoy the exact same full feature set.
 
 > Full transparent sponsorship & privacy commitment: [notes/sponsorship-plan.md](notes/sponsorship-plan.md).
 
