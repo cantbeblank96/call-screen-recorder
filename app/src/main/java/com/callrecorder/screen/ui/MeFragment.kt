@@ -49,6 +49,9 @@ class MeFragment : Fragment() {
     private var _binding: FragmentMeBinding? = null
     private val binding get() = _binding!!
 
+    private var demoExpanded: Boolean = false
+    private var aboutExpanded: Boolean = false
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -159,11 +162,21 @@ class MeFragment : Fragment() {
 
         val verName = runCatching {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
-        }.getOrNull() ?: "0.9.2"
+        }.getOrNull() ?: "1.2.0"
+        binding.tvMeAboutCollapsedSummary.text = "v$verName · 100% 免费开源 · 查看设备信息与专属向导"
         binding.tvMeDeviceInfo.text = buildString {
             append("${getString(R.string.app_name)} v$verName\n")
             append("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         }
+        applyFoldState()
+    }
+
+    private fun applyFoldState() {
+        binding.bodyMeDemo.visibility = if (demoExpanded) View.VISIBLE else View.GONE
+        binding.tvMeDemoExpandArrow.text = getString(if (demoExpanded) R.string.common_collapse else R.string.common_expand)
+
+        binding.bodyMeAbout.visibility = if (aboutExpanded) View.VISIBLE else View.GONE
+        binding.tvMeAboutExpandArrow.text = getString(if (aboutExpanded) R.string.common_collapse else R.string.common_expand)
     }
 
     private fun renderDeviceCard(acct: UserAccountState) {
@@ -242,6 +255,18 @@ class MeFragment : Fragment() {
     }
 
     private fun setupListeners() {
+        binding.headerMeDemo.setOnClickListener {
+            demoExpanded = !demoExpanded
+            applyFoldState()
+        }
+        binding.btnMeEnterDemoMode.setOnClickListener {
+            startActivity(DemoTutorialActivity.createIntent(requireContext()))
+        }
+        binding.headerMeAbout.setOnClickListener {
+            aboutExpanded = !aboutExpanded
+            applyFoldState()
+        }
+
         binding.btnMeRegister.setOnClickListener { showRegisterDialog() }
         binding.btnMeLogin.setOnClickListener { showLoginDialog(prefillLast = true) }
         binding.btnMeQuickSwitchGuest.setOnClickListener { showSwitchAccountDialog() }

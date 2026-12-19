@@ -191,4 +191,12 @@ object AppSettings {
         val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
         sp(context).edit().putString("low_storage_dismissed_day", today).apply()
     }
+
+    fun hasShownFirstInstallDemoPrompt(context: Context): Boolean {
+        return sp(context).getBoolean("shown_first_install_demo_prompt", false)
+    }
+
+    fun markFirstInstallDemoPromptShown(context: Context) {
+        sp(context).edit().putBoolean("shown_first_install_demo_prompt", true).apply()
+    }
 }

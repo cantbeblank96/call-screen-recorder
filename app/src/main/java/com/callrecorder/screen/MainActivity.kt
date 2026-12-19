@@ -134,8 +134,30 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState == null) {
             maybeShowMonthlySponsorSplash()
-            checkLowStorageAndPrompt(forceShow = false)
+            if (!maybeShowFirstInstallDemoPrompt()) {
+                checkLowStorageAndPrompt(forceShow = false)
+            }
         }
+    }
+
+    private fun maybeShowFirstInstallDemoPrompt(): Boolean {
+        if (AppSettings.hasShownFirstInstallDemoPrompt(this)) return false
+        AppSettings.markFirstInstallDemoPromptShown(this)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("🎓 欢迎使用通话录屏助手")
+            .setMessage(
+                "首次打开，是否先进入「演示模式」花 1 分钟快速上手？\n\n" +
+                    "演示模式提供安全可交互的模拟演练（体验回溯录制、悬浮球防入画、树状录像组、全屏看树画板与后台压缩打码），不会改动手机真实文件。\n\n" +
+                    "后续随时可在「我的 → 演示模式与新手教程」重新进入。"
+            )
+            .setPositiveButton("进入演示模式学习") { _, _ ->
+                startActivity(com.callrecorder.screen.ui.DemoTutorialActivity.createIntent(this))
+            }
+            .setNegativeButton("直接开始使用") { _, _ ->
+                checkLowStorageAndPrompt(forceShow = false)
+            }
+            .show()
+        return true
     }
 
     fun switchToLibraryTab() {

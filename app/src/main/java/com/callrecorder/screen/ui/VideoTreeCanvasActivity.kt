@@ -66,15 +66,25 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_ROOT_NODE_ID = "extra_root_node_id"
+        private const val EXTRA_DEMO_MODE = "extra_demo_mode"
 
         fun createIntent(context: Context, rootNodeId: String): Intent {
             return Intent(context, VideoTreeCanvasActivity::class.java).apply {
                 putExtra(EXTRA_ROOT_NODE_ID, rootNodeId)
+                putExtra(EXTRA_DEMO_MODE, false)
+            }
+        }
+
+        fun createDemoIntent(context: Context): Intent {
+            return Intent(context, VideoTreeCanvasActivity::class.java).apply {
+                putExtra(EXTRA_ROOT_NODE_ID, "demo_root")
+                putExtra(EXTRA_DEMO_MODE, true)
             }
         }
     }
 
     private var rootNodeId: String = ""
+    private var isDemoMode: Boolean = false
     private var currentGroup: VideoGroup? = null
     private var lastHandledEventId: Long = 0L
 
@@ -89,13 +99,16 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         rootNodeId = intent.getStringExtra(EXTRA_ROOT_NODE_ID).orEmpty()
-        if (rootNodeId.isBlank()) {
+        isDemoMode = intent.getBooleanExtra(EXTRA_DEMO_MODE, false)
+        if (rootNodeId.isBlank() && !isDemoMode) {
             finish()
             return
         }
 
         setContentView(buildContentView())
-        observeBackgroundProcessor()
+        if (!isDemoMode) {
+            observeBackgroundProcessor()
+        }
         reloadTree(autoFit = true)
     }
 
@@ -297,6 +310,13 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
     }
 
     private fun reloadTree(autoFit: Boolean) {
+        if (isDemoMode) {
+            val demo = buildDemoVideoGroup()
+            currentGroup = demo
+            tvStats.text = "🎓 演示树 · 共 ${demo.totalNodeCount} 节点 · 深度 ${demo.maxDepth + 1} 层（拖动/双指缩放体验）"
+            canvasView.setGroup(demo, autoFit)
+            return
+        }
         lifecycleScope.launch(Dispatchers.IO) {
             val grp = VideoTreeStore.getGroupByRootId(applicationContext, rootNodeId)
             withContext(Dispatchers.Main) {
@@ -314,6 +334,19 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
     }
 
     private fun showNodeActionSheet(group: VideoGroup, node: VideoNode, childCount: Int) {
+        if (isDemoMode) {
+            val msg = if (node.isEmptyNode) {
+                "这是一个演示【空节点】：原文件已删除，因下含 $childCount 个衍生子节点而自动保留，清空全部子节点后才允许彻底移除。"
+            } else {
+                "演示节点：${node.displayName}\n类型：${node.opType.badgeLabel}（${node.opDetail.ifEmpty { "原始录屏" }}）\n\n在真实使用中，点击任意节点可直接播放、继续压缩/剪辑/打码生成子节点、分享或删除。"
+            }
+            MaterialAlertDialogBuilder(this)
+                .setTitle("🎓 演示画板节点预览")
+                .setMessage(msg)
+                .setPositiveButton("知道了", null)
+                .show()
+            return
+        }
         val sheet = BottomSheetDialog(this)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -557,6 +590,37 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
             }
             .setNegativeButton("取消", null)
             .show()
+    }
+
+    private fun buildDemoVideoGroup(): VideoGroup {
+        val now = System.currentTimeMillis() / 1000L
+        val nRoot = VideoNode("demo_root", null, 1L, "content://demo/1", false, "微信重要沟通_原片.mp4", NodeOpType.ORIGINAL, "720P 原片", now - 600, 480L * 1024 * 1024, 900_000L)
+        val nEmpty = VideoNode("demo_comp", "demo_root", null, null, false, "微信重要沟通_H265.mp4", NodeOpType.COMPRESS, "H.265 720P", now - 500, 0L, 900_000L)
+        val nTrim = VideoNode("demo_trim", "demo_comp", 3L, "content://demo/3", false, "重点片段_02分-08分.mp4", NodeOpType.TRIM, "02:00-08:00 · 无损", now - 400, 52L * 1024 * 1024, 360_000L)
+        val nMosaic = VideoNode("demo_mosaic", "demo_trim", 4L, "content://demo/4", false, "对外脱敏版_打码.mp4", NodeOpType.MOSAIC, "2 处马赛克", now - 300, 46L * 1024 * 1024, 360_000L)
+        val nAudio = VideoNode("demo_audio", "demo_root", 5L, "content://demo/5", true, "纯语音归档.m4a", NodeOpType.AUDIO, "M4A / AAC", now - 200, 7L * 1024 * 1024, 900_000L)
+        val all = listOf(nRoot, nEmpty, nTrim, nMosaic, nAudio)
+        val entries = listOf(
+            com.callrecorder.screen.recorder.TreeRowEntry(nRoot, 0, "", 2),
+            com.callrecorder.screen.recorder.TreeRowEntry(nEmpty, 1, "├─ ", 1),
+            com.callrecorder.screen.recorder.TreeRowEntry(nTrim, 2, "│   └─ ", 1),
+            com.callrecorder.screen.recorder.TreeRowEntry(nMosaic, 3, "│       └─ ", 0),
+            com.callrecorder.screen.recorder.TreeRowEntry(nAudio, 1, "└─ ", 0)
+        )
+        return VideoGroup(
+            rootNode = nRoot,
+            treeEntries = entries,
+            flatNodes = all,
+            maxDepth = 3,
+            totalLiveSizeBytes = all.sumOf { it.sizeBytes },
+            liveFileCount = 4,
+            totalNodeCount = 5,
+            groupTags = listOf("重要", "演示"),
+            isPinned = false,
+            sortTimestampSec = now,
+            maxDurationMs = 900_000L,
+            thumbVideoNode = null
+        )
     }
 
     /**

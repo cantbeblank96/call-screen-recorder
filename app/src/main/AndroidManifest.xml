@@ -65,6 +65,10 @@
             android:name=".ui.VideoTreeCanvasActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.DemoTutorialActivity"
+            android:exported="false" />
+
         <service
             android:name=".recorder.ScreenCaptureService"
             android:exported="false"

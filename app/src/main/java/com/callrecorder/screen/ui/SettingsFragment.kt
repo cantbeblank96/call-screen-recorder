@@ -7,6 +7,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -21,8 +24,11 @@ import com.callrecorder.screen.mux.PlanACompatLevel
 import com.callrecorder.screen.mux.PlanACompatibilityChecker
 import com.callrecorder.screen.recorder.AppSettings
 import com.callrecorder.screen.recorder.AudioSourceOptions
+import com.callrecorder.screen.recorder.GallerySaver
 import com.callrecorder.screen.recorder.RecordMode
+import com.callrecorder.screen.recorder.SavedVideoItem
 import com.callrecorder.screen.recorder.VideoQuality
+import com.callrecorder.screen.recorder.VideoTreeStore
 import com.callrecorder.screen.shizuku.ShizukuInstaller
 import com.callrecorder.screen.shizuku.ShizukuManager
 import com.callrecorder.screen.shizuku.ShizukuSetupStage
@@ -375,22 +381,19 @@ class SettingsFragment : Fragment() {
             .setSingleChoiceItems(presets, checkedIdx) { dialog, which ->
                 dialog.dismiss()
                 if (which < presetValues.size) {
-                    AppSettings.setSaveRelativeDir(ctx, presetValues[which])
-                    refreshAllUi()
-                    Toast.makeText(ctx, "/storage/emulated/0/${AppSettings.getSaveRelativeDir(ctx)}", Toast.LENGTH_SHORT).show()
+                    applyNewSaveLocationAndPromptMigration(current, presetValues[which])
                 } else {
                     val input = EditText(ctx).apply {
                         hint = "Movies/MyCallVideos or DCIM/CallRec"
                         setText(current)
+                        isSingleLine = true
                     }
                     MaterialAlertDialogBuilder(ctx)
                         .setTitle(getString(R.string.settings_save_location))
                         .setMessage("受 Android 10+ 媒体库规范限制，保存路径需位于 Movies/ 或 DCIM/ 下（只填文件夹名会自动放入 Movies/）：")
                         .setView(input)
                         .setPositiveButton(getString(R.string.common_save)) { _, _ ->
-                            AppSettings.setSaveRelativeDir(ctx, input.text.toString())
-                            refreshAllUi()
-                            Toast.makeText(ctx, "/storage/emulated/0/${AppSettings.getSaveRelativeDir(ctx)}", Toast.LENGTH_SHORT).show()
+                            applyNewSaveLocationAndPromptMigration(current, input.text.toString())
                         }
                         .setNegativeButton(getString(R.string.common_cancel), null)
                         .show()
@@ -398,5 +401,121 @@ class SettingsFragment : Fragment() {
             }
             .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
+    }
+
+    private fun applyNewSaveLocationAndPromptMigration(oldDir: String, rawNewDir: String) {
+        val ctx = requireContext()
+        AppSettings.setSaveRelativeDir(ctx, rawNewDir)
+        val newDir = AppSettings.getSaveRelativeDir(ctx)
+        refreshAllUi()
+
+        if (newDir.equals(oldDir, ignoreCase = true)) {
+            Toast.makeText(ctx, "保存路径保持不变：/storage/emulated/0/$newDir", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val appCtx = ctx.applicationContext
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            val candidates = GallerySaver.listVideosNotInDir(appCtx, newDir)
+            withContext(Dispatchers.Main) {
+                if (!isAdded) return@withContext
+                if (candidates.isEmpty()) {
+                    Toast.makeText(requireContext(), "已修改保存位置：/storage/emulated/0/$newDir", Toast.LENGTH_SHORT).show()
+                    return@withContext
+                }
+                val totalMb = candidates.sumOf { it.sizeBytes } / (1024.0 * 1024.0)
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("📦 是否一键迁移历史视频？")
+                    .setMessage(
+                        "视频保存位置已修改为：\n/storage/emulated/0/$newDir\n\n" +
+                            "检测到原目录中还有 ${candidates.size} 个历史录像（共 %.1f MB）。\n\n".format(totalMb) +
+                            "是否将这些历史视频一键迁移到新目录？（完整保留录像组树状关系与自定义标签）"
+                    )
+                    .setPositiveButton("一键迁移全部 (${candidates.size} 个)") { _, _ ->
+                        runHistoricalVideoMigration(candidates, newDir)
+                    }
+                    .setNegativeButton("暂不迁移（仅新录像生效）") { _, _ ->
+                        Toast.makeText(requireContext(), "已修改保存位置（历史视频仍留在原目录，录像库均可正常查看）", Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
+            }
+        }
+    }
+
+    private fun runHistoricalVideoMigration(videos: List<SavedVideoItem>, targetDir: String) {
+        val ctx = requireContext()
+        val appCtx = ctx.applicationContext
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(14), dp(22), dp(12))
+        }
+        val tvStatus = TextView(ctx).apply {
+            text = "正在迁移历史视频至 /storage/emulated/0/$targetDir …"
+            textSize = 13f
+            setPadding(0, 0, 0, dp(10))
+        }
+        val pb = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = videos.size.coerceAtLeast(1)
+            progress = 0
+        }
+        val tvCount = TextView(ctx).apply {
+            text = "0 / ${videos.size}"
+            textSize = 12f
+            alpha = 0.75f
+            setPadding(0, dp(6), 0, 0)
+        }
+        box.addView(tvStatus)
+        box.addView(pb)
+        box.addView(tvCount)
+
+        val dlg = MaterialAlertDialogBuilder(ctx)
+            .setTitle("📦 正在迁移历史视频")
+            .setView(box)
+            .setCancelable(false)
+            .show()
+
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            var okCount = 0
+            var failCount = 0
+            videos.forEachIndexed { idx, item ->
+                withContext(Dispatchers.Main) {
+                    if (dlg.isShowing) {
+                        tvStatus.text = "正在迁移：${item.displayName}"
+                        pb.progress = idx
+                        tvCount.text = "${idx} / ${videos.size}"
+                    }
+                }
+                val res = GallerySaver.migrateVideoToDir(appCtx, item, targetDir)
+                if (res.ok && res.newUri != null) {
+                    VideoTreeStore.updateNodeAfterMigration(
+                        context = appCtx,
+                        oldMediaStoreId = item.id,
+                        newMediaStoreId = res.newMediaStoreId,
+                        newUri = res.newUri,
+                        newRelativePath = targetDir
+                    )
+                    okCount++
+                } else {
+                    failCount++
+                }
+            }
+            withContext(Dispatchers.Main) {
+                if (dlg.isShowing) dlg.dismiss()
+                if (!isAdded) return@withContext
+                val msg = if (failCount == 0) {
+                    "已成功将全部 $okCount 个历史录像迁移至：\n/storage/emulated/0/$targetDir"
+                } else {
+                    "迁移完成：成功 $okCount 个，未迁移 $failCount 个（可能无写入权限或已被系统锁定）。"
+                }
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("✅ 历史视频迁移完成")
+                    .setMessage(msg)
+                    .setPositiveButton("知道了", null)
+                    .show()
+            }
+        }
     }
 }

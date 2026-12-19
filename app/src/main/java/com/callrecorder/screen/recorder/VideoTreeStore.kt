@@ -257,6 +257,29 @@ object VideoTreeStore {
         saveRawNodesLocked(context, map)
     }
 
+    fun updateNodeAfterMigration(
+        context: Context,
+        oldMediaStoreId: Long,
+        newMediaStoreId: Long,
+        newUri: Uri,
+        newRelativePath: String
+    ) = synchronized(lock) {
+        val map = loadRawNodesLocked(context)
+        var dirty = false
+        val normPath = "${newRelativePath.trim().trim('/')}/"
+        for ((id, node) in map.entries.toList()) {
+            if (!node.isAudio && node.mediaStoreId == oldMediaStoreId) {
+                map[id] = node.copy(
+                    mediaStoreId = if (newMediaStoreId >= 0L) newMediaStoreId else oldMediaStoreId,
+                    mediaUri = newUri.toString(),
+                    relativePath = normPath
+                )
+                dirty = true
+            }
+        }
+        if (dirty) saveRawNodesLocked(context, map)
+    }
+
     /**
      * Deletes a node's underlying media file.
      * - If the node has children: preserves the node as an Empty Node (no media data) to maintain tree structure.
