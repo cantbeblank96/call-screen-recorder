@@ -75,6 +75,7 @@ class LibraryFragment : Fragment() {
     private var groupByDate: Boolean = true
     private var sortMode: SortMode = SortMode.NEWEST
     private var lastHandledProcessEventId: Long = 0L
+    private val deepTreePromptedRootIds = HashSet<String>()
 
     private val hostActivity get() = requireActivity() as MainActivity
 
@@ -98,6 +99,8 @@ class LibraryFragment : Fragment() {
             onMosaicNode = ::openMosaicEditor,
             onOpenNodeMenu = ::showNodeBottomMenu,
             onPurgeEmptyNode = ::confirmPurgeEmptyNode,
+            onOpenTreeCanvas = ::openTreeCanvas,
+            onDeepTreeViewing = ::maybePromptDeepTreeCanvas,
             onSelectionChanged = { count ->
                 if (_binding != null) {
                     binding.tvSelectedCount.text = getString(R.string.library_selected_count, count)
@@ -422,6 +425,11 @@ class LibraryFragment : Fragment() {
         container.addView(header)
 
         val actions = mutableListOf<Pair<String, () -> Unit>>()
+        if (group.totalNodeCount > 1) {
+            actions.add("🗺️ 全屏画板看树（共 ${group.totalNodeCount} 节点 · ${group.maxDepth + 1} 层）" to {
+                openTreeCanvas(group)
+            })
+        }
         if (node.isEmptyNode) {
             if (childCount > 0) {
                 actions.add("ℹ️ 空节点说明（含 $childCount 个子节点，需先清空子节点才能彻底删除）" to {
@@ -560,6 +568,28 @@ class LibraryFragment : Fragment() {
 
     private fun openTrimDialog(node: VideoNode) {
         VideoTrimDialog.show(requireContext(), viewLifecycleOwner.lifecycleScope, node)
+    }
+
+    private fun openTreeCanvas(group: VideoGroup) {
+        startActivity(VideoTreeCanvasActivity.createIntent(requireContext(), group.rootNode.nodeId))
+    }
+
+    private fun maybePromptDeepTreeCanvas(group: VideoGroup) {
+        if (group.maxDepth < 3) return
+        val rootId = group.rootNode.nodeId
+        if (rootId in deepTreePromptedRootIds) return
+        deepTreePromptedRootIds.add(rootId)
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("🗺️ 当前衍生树较深（共 ${group.maxDepth + 1} 层）")
+            .setMessage(
+                "该录像组已有 ${group.totalNodeCount} 个节点、最大深度达 ${group.maxDepth + 1} 层，在普通列表卡片内按树状缩进显示会较为拥挤。\n\n是否切换到「全屏画板看树」模式？可在画板上自由拖动、双指放大缩小，并直接点击任意节点操作。"
+            )
+            .setPositiveButton("进入全屏看树") { _, _ ->
+                openTreeCanvas(group)
+            }
+            .setNegativeButton("留在卡片内查看", null)
+            .show()
     }
 
     private fun openMosaicEditor(node: VideoNode) {

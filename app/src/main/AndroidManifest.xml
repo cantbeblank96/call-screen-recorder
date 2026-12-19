@@ -61,6 +61,10 @@
             android:exported="false"
             android:screenOrientation="portrait" />
 
+        <activity
+            android:name=".ui.VideoTreeCanvasActivity"
+            android:exported="false" />
+
         <service
             android:name=".recorder.ScreenCaptureService"
             android:exported="false"

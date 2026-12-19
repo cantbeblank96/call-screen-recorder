@@ -43,6 +43,8 @@ class VideoLibraryAdapter(
     private val onMosaicNode: (VideoNode) -> Unit,
     private val onOpenNodeMenu: (VideoGroup, VideoNode, Int) -> Unit,
     private val onPurgeEmptyNode: (VideoNode) -> Unit,
+    private val onOpenTreeCanvas: (VideoGroup) -> Unit,
+    private val onDeepTreeViewing: (VideoGroup) -> Unit,
     private val onSelectionChanged: (Int) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
@@ -244,11 +246,15 @@ class VideoLibraryAdapter(
             } else if (isExpanded) {
                 b.layoutCardActions.visibility = View.GONE
                 b.layoutGroupTreePanel.visibility = View.VISIBLE
-                b.tvTreePanelTitle.text = "录像组节点（共 ${group.totalNodeCount} 个 · 有效文件 ${group.liveFileCount} 个）"
+                b.tvTreePanelTitle.text = "共 ${group.totalNodeCount} 节点 · ${group.maxDepth + 1} 层"
+                b.btnOpenTreeCanvas.setOnClickListener { onOpenTreeCanvas(group) }
                 b.btnToggleTreeListMode.text = if (showTreeStructure) "🌳 树状视图" else "📋 列表视图"
                 b.btnToggleTreeListMode.setOnClickListener {
                     showTreeStructure = !showTreeStructure
                     notifyDataSetChanged()
+                    if (showTreeStructure && group.maxDepth >= 3) {
+                        onDeepTreeViewing(group)
+                    }
                 }
                 renderGroupNodes(group)
             } else {
@@ -263,8 +269,12 @@ class VideoLibraryAdapter(
                     b.cbSelect.isChecked = root.nodeId in selectedGroupRootIds
                     onSelectionChanged(selectedGroupRootIds.size)
                 } else {
-                    expandedGroupRootId = if (expandedGroupRootId == root.nodeId) null else root.nodeId
+                    val willExpand = expandedGroupRootId != root.nodeId
+                    expandedGroupRootId = if (willExpand) root.nodeId else null
                     notifyDataSetChanged()
+                    if (willExpand && isMultiNodeGroup && showTreeStructure && group.maxDepth >= 3) {
+                        onDeepTreeViewing(group)
+                    }
                 }
             }
             b.root.setOnLongClickListener {

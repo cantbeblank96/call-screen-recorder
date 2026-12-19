@@ -70,6 +70,7 @@ data class VideoGroup(
     val rootNode: VideoNode,
     val treeEntries: List<TreeRowEntry>,
     val flatNodes: List<VideoNode>,
+    val maxDepth: Int,
     val totalLiveSizeBytes: Long,
     val liveFileCount: Int,
     val totalNodeCount: Int,
@@ -467,11 +468,13 @@ object VideoTreeStore {
             val sortTs = root.createdAtSec.takeIf { it > 0L } ?: (flatNodes.maxOfOrNull { it.createdAtSec } ?: 0L)
             val maxDur = flatNodes.maxOfOrNull { it.durationMs } ?: 0L
 
+            val maxDepth = treeEntries.maxOfOrNull { it.depth } ?: 0
             groups.add(
                 VideoGroup(
                     rootNode = root,
                     treeEntries = treeEntries,
                     flatNodes = flatNodes,
+                    maxDepth = maxDepth,
                     totalLiveSizeBytes = totalLiveSize,
                     liveFileCount = liveNodes.size,
                     totalNodeCount = flatNodes.size,
@@ -484,6 +487,10 @@ object VideoTreeStore {
             )
         }
         return groups
+    }
+
+    fun getGroupByRootId(context: Context, rootNodeId: String): VideoGroup? {
+        return syncAndBuildGroups(context).firstOrNull { it.rootNode.nodeId == rootNodeId }
     }
 
     fun getAllUsedTags(groups: List<VideoGroup>): List<String> {
