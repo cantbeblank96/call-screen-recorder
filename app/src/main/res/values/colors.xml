@@ -1,4 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#12926C</color>
+    <color name="csr_page_bg">#F6F7FB</color>
+    <color name="csr_card_bg">#FFFFFF</color>
+    <color name="csr_input_bg">#F8FAFC</color>
+    <color name="csr_chip_bg">#F1F5F9</color>
+    <color name="csr_stroke_subtle">#CBD5E1</color>
+    <color name="csr_stroke_card">#E2E8F0</color>
+    <color name="csr_text_primary">#0F172A</color>
+    <color name="csr_text_secondary">#334155</color>
+    <color name="csr_text_muted">#64748B</color>
+    <color name="csr_hint_text">#94A3B8</color>
+    <color name="csr_warn_bg">#FFFBEB</color>
+    <color name="csr_warn_title">#B45309</color>
+    <color name="csr_warn_body">#92400E</color>
+    <color name="csr_vip_bg">#FFF7ED</color>
+    <color name="csr_info_bg">#EFF6FF</color>
+    <color name="csr_info_text">#1D4ED8</color>
+    <color name="csr_success_bg">#ECFDF5</color>
+    <color name="csr_success_text">#065F46</color>
+    <color name="csr_badge_open_bg">#FEF3C7</color>
+    <color name="csr_badge_open_text">#B45309</color>
+    <color name="csr_badge_resolved_bg">#D1FAE5</color>
+    <color name="csr_badge_resolved_text">#047857</color>
 </resources>

@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.ItemDateHeaderBinding
@@ -66,13 +67,30 @@ class VideoLibraryAdapter(
     private var showTreeStructure: Boolean = true
 
     fun submitRows(newRows: List<LibraryListRow>) {
-        rows = newRows
+        val oldRows = rows
         val validRootIds = newRows.mapNotNull { (it as? LibraryListRow.GroupRow)?.group?.rootNode?.nodeId }.toSet()
         selectedGroupRootIds.retainAll(validRootIds)
         if (expandedGroupRootId != null && expandedGroupRootId !in validRootIds) {
             expandedGroupRootId = null
         }
-        notifyDataSetChanged()
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = oldRows.size
+            override fun getNewListSize(): Int = newRows.size
+            override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean {
+                val o = oldRows[oldPos]
+                val n = newRows[newPos]
+                return when {
+                    o is LibraryListRow.DateHeader && n is LibraryListRow.DateHeader -> o.label == n.label
+                    o is LibraryListRow.GroupRow && n is LibraryListRow.GroupRow ->
+                        o.group.rootNode.nodeId == n.group.rootNode.nodeId
+                    else -> false
+                }
+            }
+            override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
+                oldRows[oldPos] == newRows[newPos]
+        })
+        rows = newRows
+        diff.dispatchUpdatesTo(this)
         onSelectionChanged(selectedGroupRootIds.size)
     }
 

@@ -51,7 +51,8 @@ class ScreenAudioVideoRecorder(
     private val audioPipeReadFd: ParcelFileDescriptor? = null,
     private val audioSampleRate: Int = 16000,
     private val replaySegmentDir: File? = null,
-    private val replayWindowMinutes: Int = 10
+    private val replayWindowMinutes: Int = 10,
+    private val existingVirtualDisplay: VirtualDisplay? = null
 ) {
 
     companion object {
@@ -211,16 +212,22 @@ class ScreenAudioVideoRecorder(
 
         val m = MediaMuxer(activeSegmentFile!!.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
 
-        val vd = mediaProjection.createVirtualDisplay(
-            "CallScreenRecorderDisplay",
-            evenW,
-            evenH,
-            dpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            surface,
-            null,
-            null
-        )
+        val vd = if (existingVirtualDisplay != null) {
+            existingVirtualDisplay.resize(evenW, evenH, dpi)
+            existingVirtualDisplay.surface = surface
+            existingVirtualDisplay
+        } else {
+            mediaProjection.createVirtualDisplay(
+                "CallScreenRecorderDisplay",
+                evenW,
+                evenH,
+                dpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                surface,
+                null,
+                null
+            )
+        }
 
         videoCodec = vCodec
         audioCodec = aCodec
@@ -274,7 +281,12 @@ class ScreenAudioVideoRecorder(
         }
 
         try {
-            virtualDisplay?.release()
+            if (existingVirtualDisplay != null) {
+                // Keep persistent VirtualDisplay alive across calls on Android 14/15; just detach surface
+                existingVirtualDisplay.surface = null
+            } else {
+                virtualDisplay?.release()
+            }
         } catch (_: Throwable) {
         }
         try {
@@ -461,6 +473,8 @@ class ScreenAudioVideoRecorder(
     private fun feedAudioLoop(codec: MediaCodec, readFd: ParcelFileDescriptor) {
         val tempBuf = ByteArray(2048)
         var totalSamples = 0L
+        var lastAudioInPtsUs = -1L
+        val audioWallStartNs = System.nanoTime()
         try {
             FileInputStream(readFd.fileDescriptor).use { fis ->
                 while (running.get()) {
@@ -481,7 +495,17 @@ class ScreenAudioVideoRecorder(
                             inBuf.clear()
                             val chunk = minOf(inBuf.remaining(), read - offset)
                             inBuf.put(tempBuf, offset, chunk)
-                            val ptsUs = (totalSamples * 1_000_000L) / audioSampleRate
+                            val samplePtsUs = (totalSamples * 1_000_000L) / audioSampleRate
+                            val wallPtsUs = ((System.nanoTime() - audioWallStartNs - totalPausedNs) / 1000L).coerceAtLeast(0L)
+                            // Re-anchor smoothly if sample PTS lags wall clock by > 250ms (e.g. after reopen)
+                            var ptsUs = if (wallPtsUs - samplePtsUs > 250_000L) {
+                                totalSamples = (wallPtsUs * audioSampleRate) / 1_000_000L
+                                wallPtsUs
+                            } else {
+                                samplePtsUs
+                            }
+                            if (ptsUs <= lastAudioInPtsUs) ptsUs = lastAudioInPtsUs + 1000L
+                            lastAudioInPtsUs = ptsUs
                             totalSamples += chunk / 2
                             codec.queueInputBuffer(inIdx, 0, chunk, ptsUs, 0)
                             offset += chunk
@@ -497,7 +521,7 @@ class ScreenAudioVideoRecorder(
             try {
                 val inIdx = codec.dequeueInputBuffer(50_000)
                 if (inIdx >= 0) {
-                    val ptsUs = (totalSamples * 1_000_000L) / audioSampleRate
+                    val ptsUs = maxOf(lastAudioInPtsUs + 1000L, (totalSamples * 1_000_000L) / audioSampleRate)
                     codec.queueInputBuffer(inIdx, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                 }
             } catch (_: Throwable) {

@@ -341,8 +341,10 @@ object VideoTreeStore {
      * preserving existing lineage and empty ancestor nodes, and returns all VideoGroups.
      */
     fun syncAndBuildGroups(context: Context): List<VideoGroup> {
-        val videos = GallerySaver.listSavedVideos(context, 300)
-        val audios = GallerySaver.listSavedAudios(context, 200)
+        val videoQuery = GallerySaver.querySavedVideos(context, Int.MAX_VALUE)
+        val audioQuery = GallerySaver.querySavedAudios(context, Int.MAX_VALUE)
+        val videos = videoQuery.items
+        val audios = audioQuery.items
         val videoById = videos.associateBy { it.id }
         val audioById = audios.associateBy { it.id }
 
@@ -350,7 +352,7 @@ object VideoTreeStore {
             val map = loadRawNodesLocked(context)
             var dirty = false
 
-            // 1. Update live metadata or mark externally deleted media as empty
+            // 1. Update live metadata; NEVER prune nodes when MediaStore query failed or was truncated
             val trackedVideoIds = HashSet<Long>()
             val trackedAudioIds = HashSet<Long>()
             for ((id, node) in map.entries.toList()) {
@@ -372,7 +374,20 @@ object VideoTreeStore {
                             dirty = true
                         }
                     } else {
-                        // File disappeared externally (e.g., deleted in system gallery)
+                        val queryOk = if (node.isAudio) {
+                            audioQuery.succeeded && !audioQuery.truncated
+                        } else {
+                            videoQuery.succeeded && !videoQuery.truncated
+                        }
+                        if (!queryOk) {
+                            // MediaStore query failed/restricted -> preserve existing lineage intact!
+                            continue
+                        }
+                        // Explicitly verify via targeted MediaStore _ID query before marking deleted
+                        val stillExists = GallerySaver.existsInMediaStore(context, msId, node.isAudio)
+                        if (stillExists != false) {
+                            continue
+                        }
                         val hasKids = map.values.any { it.parentId == id }
                         if (hasKids) {
                             map[id] = node.copy(mediaStoreId = null, mediaUri = null, sizeBytes = 0L)

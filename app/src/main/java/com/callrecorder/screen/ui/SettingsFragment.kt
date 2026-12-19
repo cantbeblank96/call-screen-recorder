@@ -479,6 +479,7 @@ class SettingsFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             var okCount = 0
+            var copiedKeepOldCount = 0
             var failCount = 0
             videos.forEachIndexed { idx, item ->
                 withContext(Dispatchers.Main) {
@@ -497,7 +498,11 @@ class SettingsFragment : Fragment() {
                         newUri = res.newUri,
                         newRelativePath = targetDir
                     )
-                    okCount++
+                    if (res.status == GallerySaver.MigrationStatus.COPIED_OLD_KEEP) {
+                        copiedKeepOldCount++
+                    } else {
+                        okCount++
+                    }
                 } else {
                     failCount++
                 }
@@ -505,10 +510,19 @@ class SettingsFragment : Fragment() {
             withContext(Dispatchers.Main) {
                 if (dlg.isShowing) dlg.dismiss()
                 if (!isAdded) return@withContext
-                val msg = if (failCount == 0) {
-                    "已成功将全部 $okCount 个历史录像迁移至：\n/storage/emulated/0/$targetDir"
-                } else {
-                    "迁移完成：成功 $okCount 个，未迁移 $failCount 个（可能无写入权限或已被系统锁定）。"
+                val msg = buildString {
+                    if (failCount == 0 && copiedKeepOldCount == 0) {
+                        append("已成功将全部 $okCount 个历史录像完整迁移至：\n/storage/emulated/0/$targetDir")
+                    } else {
+                        append("迁移结果统计：\n")
+                        append("• 完整迁移：$okCount 个\n")
+                        if (copiedKeepOldCount > 0) {
+                            append("• 已复制到新目录（旧目录副本因系统权限未删）：$copiedKeepOldCount 个\n")
+                        }
+                        if (failCount > 0) {
+                            append("• 未迁移（失败）：$failCount 个（原文件已完整保留，可稍后重试）")
+                        }
+                    }
                 }
                 MaterialAlertDialogBuilder(requireContext())
                     .setTitle("✅ 历史视频迁移完成")

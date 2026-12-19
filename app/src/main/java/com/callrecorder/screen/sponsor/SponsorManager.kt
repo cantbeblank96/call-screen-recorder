@@ -339,11 +339,30 @@ object SponsorManager {
     fun isLoggedIn(context: Context): Boolean = getSessionToken(context) != null
 
     fun logout(context: Context) {
+        val oldToken = getSessionToken(context)
         sp(context).edit()
             .remove(KEY_SESSION_TOKEN)
             .remove(KEY_ACCOUNT_JSON)
             .remove(KEY_LICENSE_TOKEN)
             .apply()
+        if (!oldToken.isNullOrBlank()) {
+            val appCtx = context.applicationContext
+            Thread({
+                runCatching {
+                    val base = EndpointResolver.resolveActiveEndpoint(appCtx)
+                    if (base.isNotEmpty()) {
+                        val conn = (URL("$base/api/auth/logout").openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 4000
+                            readTimeout = 4000
+                            setRequestProperty("Authorization", "Bearer $oldToken")
+                        }
+                        runCatching { conn.responseCode }
+                        conn.disconnect()
+                    }
+                }
+            }, "LogoutRevokeThread").start()
+        }
     }
 
     fun getCachedAccount(context: Context): UserAccountState? {

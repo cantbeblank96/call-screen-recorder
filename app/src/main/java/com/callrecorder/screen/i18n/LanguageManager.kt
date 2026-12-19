@@ -22,17 +22,32 @@ object LanguageManager {
             .getString(KEY_LANG, null)
             ?.trim()
         return when (saved) {
+            LANG_ZH_CN -> LANG_ZH_CN
             LANG_ZH_TW -> LANG_ZH_TW
             LANG_EN -> LANG_EN
-            else -> LANG_ZH_CN
+            else -> {
+                // Follow device OS locale naturally when the user has not explicitly overridden it
+                val sys = java.util.Locale.getDefault()
+                when {
+                    sys.language.equals("en", ignoreCase = true) -> LANG_EN
+                    sys.language.equals("zh", ignoreCase = true) &&
+                        (sys.country.equals("TW", ignoreCase = true) ||
+                            sys.country.equals("HK", ignoreCase = true) ||
+                            sys.script.equals("Hant", ignoreCase = true)) -> LANG_ZH_TW
+                    else -> LANG_ZH_CN
+                }
+            }
         }
     }
 
     fun applySavedLanguage(context: Context) {
-        val tag = getSavedLanguage(context)
+        val explicit = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .getString(KEY_LANG, null)
+            ?.trim()
+        if (explicit.isNullOrEmpty()) return // Respect OS system locale without overriding
         val currentTags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-        if (!currentTags.equals(tag, ignoreCase = true)) {
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+        if (!currentTags.equals(explicit, ignoreCase = true)) {
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(explicit))
         }
     }
 

@@ -344,7 +344,10 @@ object VideoTranscoder {
             muxer.start()
             muxerStarted = true
 
-            val buf = ByteBuffer.allocate(1024 * 1024)
+            val maxInput = runCatching {
+                vFmt.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
+            }.getOrDefault(0)
+            val buf = ByteBuffer.allocate(maxOf(maxInput, 4 * 1024 * 1024))
             val info = MediaCodec.BufferInfo()
             val spanUs = (endUs - actualStartUs).coerceAtLeast(1L)
             var lastVideoPtsUs = 0L
@@ -663,7 +666,7 @@ object VideoTranscoder {
                             audioDone = true
                             break
                         }
-                        if (aPts >= effectiveStartUs && relAPts >= lastAudioWrittenPtsUs) {
+                        if (aPts >= effectiveStartUs && relAPts > lastAudioWrittenPtsUs) {
                             audioInfo.offset = 0
                             audioInfo.size = aSize
                             audioInfo.presentationTimeUs = relAPts.coerceAtLeast(0L)

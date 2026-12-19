@@ -319,8 +319,12 @@ object FeedbackStore {
     // Cloud API Calls
     // -----------------------------------------------------------------------
     fun fetchQuotaAndHistory(context: Context): FeedbackQuotaState {
+        return fetchQuotaOnce(context, allowFailover = true)
+    }
+
+    private fun fetchQuotaOnce(context: Context, allowFailover: Boolean): FeedbackQuotaState {
         return try {
-            val base = EndpointResolver.resolveActiveEndpoint(context)
+            val base = EndpointResolver.resolveActiveEndpoint(context, forceRefresh = !allowFailover)
             if (base.isEmpty()) {
                 return FeedbackQuotaState(
                     canSubmitNow = false,
@@ -352,6 +356,10 @@ object FeedbackStore {
             }
             parseQuotaJson(JSONObject(body))
         } catch (_: Throwable) {
+            if (allowFailover) {
+                EndpointResolver.invalidateCache(context)
+                return fetchQuotaOnce(context, allowFailover = false)
+            }
             FeedbackQuotaState(
                 canSubmitNow = false,
                 blockReason = "network_error",
@@ -370,8 +378,23 @@ object FeedbackStore {
         includeSystemInfo: Boolean = false,
         systemInfoMap: Map<String, String>? = null
     ): FeedbackSubmitOutcome {
+        return submitFeedbackOnce(
+            context, category, content, contact, imagePaths, includeSystemInfo, systemInfoMap, allowFailover = true
+        )
+    }
+
+    private fun submitFeedbackOnce(
+        context: Context,
+        category: String,
+        content: String,
+        contact: String,
+        imagePaths: List<String>,
+        includeSystemInfo: Boolean,
+        systemInfoMap: Map<String, String>?,
+        allowFailover: Boolean
+    ): FeedbackSubmitOutcome {
         return try {
-            val base = EndpointResolver.resolveActiveEndpoint(context)
+            val base = EndpointResolver.resolveActiveEndpoint(context, forceRefresh = !allowFailover)
             if (base.isEmpty()) {
                 return FeedbackSubmitOutcome.BlockedRecommendLocal(
                     reason = "network_error",
@@ -459,6 +482,12 @@ object FeedbackStore {
                 )
             }
         } catch (t: Throwable) {
+            if (allowFailover) {
+                EndpointResolver.invalidateCache(context)
+                return submitFeedbackOnce(
+                    context, category, content, contact, imagePaths, includeSystemInfo, systemInfoMap, allowFailover = false
+                )
+            }
             FeedbackSubmitOutcome.BlockedRecommendLocal(
                 reason = "network_error",
                 message = "网络请求失败（${t.message ?: "无法连接服务器"}），建议先暂存到本地草稿，联网后再一键提交！"

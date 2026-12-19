@@ -106,6 +106,9 @@ class MediaProcessService : Service() {
         private val jobQueue = ConcurrentLinkedQueue<MediaProcessJob>()
         private val activeCancelFlag = AtomicBoolean(false)
         private val doneNotiSeq = AtomicInteger(10100)
+        private val workerLock = Any()
+
+        fun isActiveNow(): Boolean = MediaProcessStateHolder.state.value.isRunning || jobQueue.isNotEmpty()
 
         fun enqueue(context: Context, job: MediaProcessJob) {
             jobQueue.add(job)
@@ -155,6 +158,17 @@ class MediaProcessService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android 15 (API 35) dataSync FGS timeout handler: gracefully cancel and stopSelf()
+        activeCancelFlag.set(true)
+        jobQueue.clear()
+        MediaProcessStateHolder.update {
+            it.copy(isRunning = false, activeTitle = "", activeFileName = "", progress = 0, queuedCount = 0)
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
     override fun onDestroy() {
         activeCancelFlag.set(true)
         scope.cancel()
@@ -170,20 +184,34 @@ class MediaProcessService : Service() {
     }
 
     private fun ensureWorkerRunning() {
-        if (workerJob?.isActive == true) return
-        workerJob = scope.launch {
-            try {
-                while (true) {
-                    val job = jobQueue.poll() ?: break
-                    activeCancelFlag.set(false)
-                    processOneJob(job)
+        synchronized(workerLock) {
+            if (workerJob?.isActive == true) return
+            workerJob = scope.launch {
+                try {
+                    while (true) {
+                        val job = synchronized(workerLock) { jobQueue.poll() } ?: break
+                        activeCancelFlag.set(false)
+                        processOneJob(job)
+                    }
+                } finally {
+                    val shouldStop = synchronized(workerLock) {
+                        if (jobQueue.isEmpty()) {
+                            workerJob = null
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (shouldStop) {
+                        MediaProcessStateHolder.update {
+                            it.copy(isRunning = false, activeTitle = "", activeFileName = "", progress = 0, queuedCount = 0)
+                        }
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    } else {
+                        ensureWorkerRunning()
+                    }
                 }
-            } finally {
-                MediaProcessStateHolder.update {
-                    it.copy(isRunning = false, activeTitle = "", activeFileName = "", progress = 0, queuedCount = 0)
-                }
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
             }
         }
     }

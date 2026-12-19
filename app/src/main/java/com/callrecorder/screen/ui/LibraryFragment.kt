@@ -76,6 +76,20 @@ class LibraryFragment : Fragment() {
     private var sortMode: SortMode = SortMode.NEWEST
     private var lastHandledProcessEventId: Long = 0L
     private val deepTreePromptedRootIds = HashSet<String>()
+    private var pendingDeleteConsentNodeId: String? = null
+
+    private val deleteConsentLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()
+    ) { res ->
+        val nodeId = pendingDeleteConsentNodeId
+        pendingDeleteConsentNodeId = null
+        if (res.resultCode == android.app.Activity.RESULT_OK && nodeId != null) {
+            toast("已通过系统授权删除文件")
+            loadVideos()
+        } else if (nodeId != null) {
+            toast("未获得系统删除授权")
+        }
+    }
 
     private val hostActivity get() = requireActivity() as MainActivity
 
@@ -819,12 +833,35 @@ class LibraryFragment : Fragment() {
             .setMessage(msg)
             .setPositiveButton("删除") { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                    val outcome = VideoTreeStore.deleteNodeMedia(requireContext().applicationContext, node.nodeId)
+                    val appCtx = requireContext().applicationContext
+                    val outcome = VideoTreeStore.deleteNodeMedia(appCtx, node.nodeId)
+                    if (outcome == DeleteNodeOutcome.FAILED) {
+                        val uri = node.parsedUri()
+                        if (uri != null) {
+                            val (deletedDirect, sender) = GallerySaver.tryDeleteOrRequestConsent(appCtx, uri)
+                            if (deletedDirect) {
+                                VideoTreeStore.deleteNodeMedia(appCtx, node.nodeId)
+                                withContext(Dispatchers.Main) {
+                                    toast("已删除")
+                                    loadVideos()
+                                }
+                                return@launch
+                            } else if (sender != null) {
+                                withContext(Dispatchers.Main) {
+                                    pendingDeleteConsentNodeId = node.nodeId
+                                    deleteConsentLauncher.launch(
+                                        androidx.activity.result.IntentSenderRequest.Builder(sender).build()
+                                    )
+                                }
+                                return@launch
+                            }
+                        }
+                    }
                     withContext(Dispatchers.Main) {
                         when (outcome) {
                             DeleteNodeOutcome.CONVERTED_TO_EMPTY_NODE -> toast("已删除原文件，该节点已保留为树中空节点")
                             DeleteNodeOutcome.REMOVED_COMPLETELY -> toast("已彻底删除")
-                            else -> toast("删除失败")
+                            else -> toast("删除失败（可能无写入权限）")
                         }
                         loadVideos()
                     }

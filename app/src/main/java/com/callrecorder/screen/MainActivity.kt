@@ -18,13 +18,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.callrecorder.screen.databinding.ActivityMainBinding
 import com.callrecorder.screen.i18n.LanguageManager
 import com.callrecorder.screen.mux.CallRecordingScanner
+import com.callrecorder.screen.mux.MediaProcessService
 import com.callrecorder.screen.mux.PlanACoordinator
 import com.callrecorder.screen.recorder.AppSettings
-import com.callrecorder.screen.recorder.PendingReplayReview
+import com.callrecorder.screen.recorder.PendingRecordingSession
+import com.callrecorder.screen.recorder.PendingSessionKind
+import com.callrecorder.screen.recorder.PendingSessionStore
 import com.callrecorder.screen.recorder.RecordMode
 import com.callrecorder.screen.recorder.RecorderStateHolder
 import com.callrecorder.screen.recorder.ScreenCaptureService
@@ -38,6 +43,7 @@ import com.callrecorder.screen.ui.LibraryFragment
 import com.callrecorder.screen.ui.MeFragment
 import com.callrecorder.screen.ui.RecordFragment
 import com.callrecorder.screen.ui.SettingsFragment
+import com.callrecorder.screen.ui.SystemBarInsets
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -63,7 +69,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingProjectionAction: String = ScreenCaptureService.ACTION_START_MANUAL
     private var pendingTriggerMode: TriggerMode = TriggerMode.MANUAL
     private var lastHandledNoMatchEventId: Long = 0L
-    private var lastPromptedReplayId: Long = 0L
+    private var lastLoadedOutputUri: String? = null
+    private val promptedSessionIds = mutableSetOf<String>()
 
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         runOnUiThread {
@@ -124,6 +131,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        SystemBarInsets.apply(binding.fragmentContainer, binding.bottomNav)
 
         setupNavigation(savedInstanceState)
         observeGlobalEvents()
@@ -133,9 +141,24 @@ class MainActivity : AppCompatActivity() {
         Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
 
         if (savedInstanceState == null) {
+            scanPendingOrRecoveredSessions()
             maybeShowMonthlySponsorSplash()
             if (!maybeShowFirstInstallDemoPrompt()) {
                 checkLowStorageAndPrompt(forceShow = false)
+            }
+        }
+    }
+
+    private fun scanPendingOrRecoveredSessions() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val st = RecorderStateHolder.state.value
+            if (st.isRecording || st.isMuxing) return@launch
+            val sessions = PendingSessionStore.discoverCrashSessionsAndSweepDebris(
+                context = applicationContext,
+                isMediaProcessing = MediaProcessService.isActiveNow()
+            )
+            if (sessions.isNotEmpty()) {
+                RecorderStateHolder.update { it.copy(pendingSessions = sessions) }
             }
         }
     }
@@ -320,18 +343,22 @@ class MainActivity : AppCompatActivity() {
 
     private fun observeGlobalEvents() {
         lifecycleScope.launch {
-            RecorderStateHolder.state.collectLatest { state ->
-                if (state.planANoMatchEventId != 0L && state.planANoMatchEventId != lastHandledNoMatchEventId) {
-                    lastHandledNoMatchEventId = state.planANoMatchEventId
-                    showPlanANoMatchDialog()
-                }
-                val pendingReplay = state.pendingReplayReview
-                if (pendingReplay != null && pendingReplay.createdAtMs != lastPromptedReplayId) {
-                    lastPromptedReplayId = pendingReplay.createdAtMs
-                    showPendingReplayConfirmDialog(pendingReplay)
-                }
-                if (!state.isRecording && !state.isMuxing && state.lastOutputUri != null && libraryFragment.isAdded) {
-                    libraryFragment.loadVideos()
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                RecorderStateHolder.state.collectLatest { state ->
+                    if (state.planANoMatchEventId != 0L && state.planANoMatchEventId != lastHandledNoMatchEventId) {
+                        lastHandledNoMatchEventId = state.planANoMatchEventId
+                        showPlanANoMatchDialog()
+                    }
+                    val nextPending = state.pendingSessions.firstOrNull { it.sessionId !in promptedSessionIds }
+                    if (nextPending != null) {
+                        promptedSessionIds.add(nextPending.sessionId)
+                        showPendingSessionDialog(nextPending, state.pendingSessions.size)
+                    }
+                    val outUri = state.lastOutputUri
+                    if (!state.isRecording && !state.isMuxing && outUri != null && outUri != lastLoadedOutputUri && libraryFragment.isAdded) {
+                        lastLoadedOutputUri = outUri
+                        libraryFragment.loadVideos()
+                    }
                 }
             }
         }
@@ -514,23 +541,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showPendingReplayConfirmDialog(pending: PendingReplayReview) {
-        val timeStr = String.format("%02d:%02d", pending.durationSec / 60, pending.durationSec % 60)
+    private fun showPendingSessionDialog(session: PendingRecordingSession, totalPendingCount: Int) {
+        val timeStr = String.format("%02d:%02d", session.durationSec / 60, session.durationSec % 60)
+        val countSuffix = if (totalPendingCount > 1) "（共 $totalPendingCount 条待处理）" else ""
+        val title = when (session.kind) {
+            PendingSessionKind.REPLAY_REVIEW -> "通话已结束，是否保存回溯录屏？$countSuffix"
+            PendingSessionKind.SINGLE_SAVE_RETRY, PendingSessionKind.REPLAY_SAVE_RETRY -> "⚠️ 录像保存失败（原片已安全保留）$countSuffix"
+            PendingSessionKind.CRASH_RECOVERED -> "🛟 发现异常中断留下的可恢复录像$countSuffix"
+        }
+        val msg = when (session.kind) {
+            PendingSessionKind.REPLAY_REVIEW ->
+                "刚刚的通话未提前点锁定保存，已为你安全暂存约 $timeStr 的回溯缓存（共 ${session.segmentPaths.size} 段）。\n\n是否立即合并保存到录像库？"
+            PendingSessionKind.SINGLE_SAVE_RETRY, PendingSessionKind.REPLAY_SAVE_RETRY ->
+                "${session.lastError.ifBlank { "上次写入相册未成功，已安全保留可恢复文件。" }}\n\n你可以释放手机存储空间后点「重试保存」，或选择丢弃。"
+            PendingSessionKind.CRASH_RECOVERED ->
+                "${session.lastError.ifBlank { "上次录屏进程异常中断，检测到完整的已录制片段。" }}\n\n是否立即合并恢复到录像库？"
+        }
+        val positiveText = if (session.kind == PendingSessionKind.REPLAY_REVIEW) "保存至录像库" else "立即重试 / 恢复保存"
         MaterialAlertDialogBuilder(this)
-            .setTitle("通话已结束，是否保存回溯录屏？")
-            .setMessage(
-                "刚刚的通话未提前点锁定保存，已为你暂存最近约 $timeStr 的回溯缓存（共 ${pending.segmentPaths.size} 段）。\n\n" +
-                    "是否立即合并保存到录像库？"
-            )
+            .setTitle(title)
+            .setMessage(msg)
             .setCancelable(false)
-            .setPositiveButton("保存至录像库") { _, _ ->
+            .setPositiveButton(positiveText) { _, _ ->
                 startService(Intent(this, ScreenCaptureService::class.java).apply {
                     action = ScreenCaptureService.ACTION_SAVE_PENDING_REPLAY
+                    putExtra(ScreenCaptureService.EXTRA_SESSION_ID, session.sessionId)
                 })
             }
+            .setNeutralButton("稍后处理", null)
             .setNegativeButton("确认丢弃") { _, _ ->
                 startService(Intent(this, ScreenCaptureService::class.java).apply {
                     action = ScreenCaptureService.ACTION_DISCARD_PENDING_REPLAY
+                    putExtra(ScreenCaptureService.EXTRA_SESSION_ID, session.sessionId)
                 })
             }
             .show()

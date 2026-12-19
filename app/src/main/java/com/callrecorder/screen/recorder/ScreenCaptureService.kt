@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.AudioManager
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -58,6 +60,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
         const val EXTRA_TRIGGER_MODE = "trigger_mode"
+        const val EXTRA_SESSION_ID = "session_id"
 
         private const val CHANNEL_ID = "call_screen_recorder_channel"
         private const val PROMPT_CHANNEL_ID = "call_screen_recorder_prompt_channel"
@@ -72,11 +75,13 @@ class ScreenCaptureService : Service() {
     private var timerJob: Job? = null
 
     private var mediaProjection: MediaProjection? = null
+    private var persistentVirtualDisplay: VirtualDisplay? = null
     private var recorder: ScreenAudioVideoRecorder? = null
     private var floatingOverlay: FloatingControlOverlay? = null
     @Volatile
     private var usingPrivilegedOverlay: Boolean = false
     private var replayConfirmOverlay: ReplayConfirmOverlay? = null
+    private var currentSessionId: String = ""
 
     private val overlayActionCallback = object : IOverlayActionCallback.Stub() {
         override fun onCommitReplay() {
@@ -136,8 +141,8 @@ class ScreenCaptureService : Service() {
             ACTION_RESUME_RECORDING -> handlePauseResume(pause = false)
             ACTION_TOGGLE_PAUSE -> handlePauseResume(pause = recorder?.isPaused() != true)
             ACTION_COMMIT_REPLAY -> handleCommitReplay()
-            ACTION_SAVE_PENDING_REPLAY -> handleSavePendingReplay()
-            ACTION_DISCARD_PENDING_REPLAY -> handleDiscardPendingReplay()
+            ACTION_SAVE_PENDING_REPLAY -> handleSavePendingSession(intent.getStringExtra(EXTRA_SESSION_ID))
+            ACTION_DISCARD_PENDING_REPLAY -> handleDiscardPendingSession(intent.getStringExtra(EXTRA_SESSION_ID))
             ACTION_STOP_RECORDING -> handleStopRecordingOnly()
             ACTION_STOP_ALL -> handleStopAll()
         }
@@ -146,7 +151,37 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         dismissReplayPrompts()
-        stopAllInternal(saveOutput = false)
+        // Move blocking thread joins & Binder IPC off the main thread to prevent ANR
+        val recToStop = recorder
+        recorder = null
+        val vdToRelease = persistentVirtualDisplay
+        persistentVirtualDisplay = null
+        val projToStop = mediaProjection
+        mediaProjection = null
+        isMonitoringActive = false
+        isSessionRecording = false
+        monitorJob?.cancel()
+        timerJob?.cancel()
+        mainHandler.post {
+            floatingOverlay?.hide()
+            floatingOverlay = null
+        }
+        val wasPrivOverlay = usingPrivilegedOverlay
+        usingPrivilegedOverlay = false
+        Thread({
+            try {
+                if (wasPrivOverlay && ShizukuManager.isPermissionGranted()) {
+                    kotlinx.coroutines.runBlocking {
+                        ShizukuManager.getOrBindService(applicationContext)?.hideExcludedOverlay()
+                    }
+                }
+            } catch (_: Throwable) {}
+            try { ShizukuManager.unbindService() } catch (_: Throwable) {}
+            try { recToStop?.stop() } catch (_: Throwable) {}
+            try { vdToRelease?.release() } catch (_: Throwable) {}
+            try { projToStop?.unregisterCallback(projectionCallback) } catch (_: Throwable) {}
+            try { projToStop?.stop() } catch (_: Throwable) {}
+        }, "ServiceTeardownThread").start()
         scope.cancel()
         super.onDestroy()
     }
@@ -290,15 +325,18 @@ class ScreenCaptureService : Service() {
             } catch (_: Throwable) {
             }
         }
-        return localAudioManager.mode == AudioManager.MODE_IN_COMMUNICATION
+        val m = localAudioManager.mode
+        return m == AudioManager.MODE_IN_COMMUNICATION || (!weChatOnly && m == AudioManager.MODE_IN_CALL)
     }
 
     private suspend fun checkIsCallStillOngoing(localAudioManager: AudioManager): Boolean {
-        if (localAudioManager.mode == AudioManager.MODE_IN_COMMUNICATION) return true
+        val m = localAudioManager.mode
+        if (m == AudioManager.MODE_IN_COMMUNICATION || m == AudioManager.MODE_IN_CALL) return true
         if (ShizukuManager.isPermissionGranted()) {
             try {
                 val svc = ShizukuManager.getOrBindService(applicationContext)
-                if (svc != null && svc.audioMode == AudioManager.MODE_IN_COMMUNICATION) return true
+                val sm = svc?.audioMode ?: AudioManager.MODE_NORMAL
+                if (sm == AudioManager.MODE_IN_COMMUNICATION || sm == AudioManager.MODE_IN_CALL) return true
             } catch (_: Throwable) {
             }
         }
@@ -376,18 +414,52 @@ class ScreenCaptureService : Service() {
             pipeReadFd = pipe[0]
         }
 
+        val sessionId = PendingSessionStore.newSessionId()
+        currentSessionId = sessionId
+        val sessionDir = PendingSessionStore.createSessionDir(applicationContext, sessionId)
         val targetFile = if (currentMode == RecordMode.PLAN_A_SYSTEM_MUX && !isReplay) {
             File(GallerySaver.getRawVideoDir(applicationContext), GallerySaver.generateFileName("RawVideo"))
         } else {
-            File(cacheDir, GallerySaver.generateFileName("ShizukuRec"))
+            File(sessionDir, GallerySaver.generateFileName("ShizukuRec"))
         }
-        val replayDir = if (isReplay) File(cacheDir, "replay_buf/session_${System.currentTimeMillis()}") else null
+        val replayDir = if (isReplay) sessionDir else null
 
         currentOutputFile = targetFile
         currentReplayDir = replayDir
         startWallTimeMs = System.currentTimeMillis()
         pausedAccumulatedMs = 0L
         pauseStartedWallMs = 0L
+
+        // Bluetooth SCO/HFP headset notice (non-blocking)
+        if (currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME) {
+            runCatching {
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                @Suppress("DEPRECATION")
+                val btActive = am.isBluetoothScoOn ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        am.communicationDevice?.type in setOf(
+                            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                            android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
+                        ))
+                if (btActive) {
+                    showToast("提示：检测到蓝牙耳机通话，若对方声音偏小可切换外放或在设置中调整音频源")
+                }
+            }
+        }
+
+        // On Android 14/15, create ONE persistent VirtualDisplay for monitor mode so Call #2+ never reuses MediaProjection token!
+        val sharedVd = if (isMonitoringActive) {
+            persistentVirtualDisplay ?: projection.createVirtualDisplay(
+                "CallScreenRecorderMonitorDisplay",
+                recW and -2,
+                recH and -2,
+                dpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                null,
+                null,
+                null
+            ).also { persistentVirtualDisplay = it }
+        } else null
 
         return try {
             val avRecorder = ScreenAudioVideoRecorder(
@@ -403,7 +475,8 @@ class ScreenCaptureService : Service() {
                 audioPipeReadFd = pipeReadFd,
                 audioSampleRate = sampleRate,
                 replaySegmentDir = replayDir,
-                replayWindowMinutes = replayMinutes
+                replayWindowMinutes = replayMinutes,
+                existingVirtualDisplay = sharedVd
             )
             avRecorder.start()
             recorder = avRecorder
@@ -574,8 +647,10 @@ class ScreenCaptureService : Service() {
     private fun startTimerLoop() {
         timerJob?.cancel()
         timerJob = scope.launch {
+            var tickCount = 0
             while (isActive && isSessionRecording) {
                 delay(500)
+                tickCount++
                 val isPausedNow = recorder?.isPaused() == true
                 val activeMs = if (isPausedNow && pauseStartedWallMs > 0L) {
                     (pauseStartedWallMs - startWallTimeMs - pausedAccumulatedMs).coerceAtLeast(0L)
@@ -620,7 +695,10 @@ class ScreenCaptureService : Service() {
                         statusMessage = liveMsg
                     )
                 }
-                updateNotification(liveMsg)
+                // Throttle notification updates to 1 Hz to avoid Android 12+ notification rate limiting
+                if (tickCount % 2 == 0) {
+                    updateNotification(liveMsg)
+                }
                 val pillLabel = when {
                     isPausedNow -> "暂停 $timeStr"
                     uncommittedReplay -> "回溯 $timeStr"
@@ -718,10 +796,22 @@ class ScreenCaptureService : Service() {
 
             if (!stats.replayCommitted) {
                 val durSec = ((endWallTimeMs - startWallTimeMs) / 1000L).coerceAtLeast(1L)
-                val pending = PendingReplayReview(
+                val sid = currentSessionId.ifBlank { PendingSessionStore.newSessionId() }
+                val session = PendingRecordingSession(
+                    sessionId = sid,
+                    kind = PendingSessionKind.REPLAY_REVIEW,
                     replayDirPath = replayDir?.absolutePath ?: "",
                     segmentPaths = validSegments.map { it.absolutePath },
+                    suggestedFileName = GallerySaver.generateFileName("CallRec_Replay"),
                     durationSec = durSec
+                )
+                val allPending = PendingSessionStore.upsertSession(applicationContext, session)
+                val pending = PendingReplayReview(
+                    sessionId = sid,
+                    replayDirPath = session.replayDirPath,
+                    segmentPaths = session.segmentPaths,
+                    durationSec = durSec,
+                    createdAtMs = session.createdAtMs
                 )
                 RecorderStateHolder.update {
                     it.copy(
@@ -730,15 +820,26 @@ class ScreenCaptureService : Service() {
                         isReplayCommitted = false,
                         audioPeak = 0,
                         pendingReplayReview = pending,
+                        pendingSessions = allPending,
                         statusMessage = "通话已结束，待确认是否保存刚刚的回溯缓存（约 ${durSec} 秒，共 ${validSegments.size} 段）"
                     )
                 }
-                promptUserForPendingReplay(pending)
+                promptUserForPendingSession(session)
                 return
             }
 
-            // Already committed during call -> concatenate & save immediately
-            finalizeReplaySave(validSegments, replayDir)
+            // Already committed during call -> persist session first so concat/save failures stay recoverable!
+            val sid = currentSessionId.ifBlank { PendingSessionStore.newSessionId() }
+            val committedSession = PendingRecordingSession(
+                sessionId = sid,
+                kind = PendingSessionKind.REPLAY_SAVE_RETRY,
+                replayDirPath = replayDir?.absolutePath ?: "",
+                segmentPaths = validSegments.map { it.absolutePath },
+                suggestedFileName = GallerySaver.generateFileName("CallRec_Replay"),
+                durationSec = ((endWallTimeMs - startWallTimeMs) / 1000L).coerceAtLeast(1L)
+            )
+            PendingSessionStore.upsertSession(applicationContext, committedSession)
+            finalizePendingSessionSave(committedSession)
             return
         }
 
@@ -753,28 +854,54 @@ class ScreenCaptureService : Service() {
             val galleryName = GallerySaver.generateFileName(prefix)
             val uri = GallerySaver.saveVideoToGallery(applicationContext, file, galleryName)
             val saveDir = GallerySaver.getCurrentRelativeDir(applicationContext)
-            file.delete()
             val audioSummary = if (stats.hasAudioTrack) {
                 "✅ 含音画双轨（视频 ${stats.videoFramesWritten} 帧 / 音频 ${stats.audioFramesWritten} 帧）"
             } else {
                 "⚠️ 仅画面未录到音频轨（收到 ${stats.audioPcmBytesRead}B，$shizukuFinalStatus）"
             }
-            RecorderStateHolder.update {
-                it.copy(
-                    isRecording = false,
-                    isPaused = false,
-                    audioPeak = 0,
-                    lastOutputUri = uri?.toString(),
-                    lastOutputPath = if (uri != null) "$saveDir/$galleryName" else null,
-                    statusMessage = if (uri != null) {
-                        "录制完成！$audioSummary\n已保存到：$saveDir/$galleryName"
-                    } else {
-                        "录制完成，但保存到相册失败"
-                    }
+            if (uri != null) {
+                // ONLY delete source temp copy AFTER verified MediaStore write & publish!
+                file.delete()
+                file.parentFile?.let { parent ->
+                    if (parent.name.startsWith("session_")) cleanupReplayDir(parent)
+                }
+                RecorderStateHolder.update {
+                    it.copy(
+                        isRecording = false,
+                        isPaused = false,
+                        audioPeak = 0,
+                        lastOutputUri = uri.toString(),
+                        lastOutputPath = "$saveDir/$galleryName",
+                        statusMessage = "录制完成！$audioSummary\n已保存到：$saveDir/$galleryName"
+                    )
+                }
+                if (activeTriggerMode == TriggerMode.AUTO_FULL) {
+                    showToast("通话结束，录屏已自动保存到录像库")
+                }
+            } else {
+                // Save failed -> PRESERVE original file in persistent PendingSessionStore for safe retry!
+                val sid = currentSessionId.ifBlank { PendingSessionStore.newSessionId() }
+                val retrySession = PendingRecordingSession(
+                    sessionId = sid,
+                    kind = PendingSessionKind.SINGLE_SAVE_RETRY,
+                    replayDirPath = file.parentFile?.absolutePath ?: "",
+                    singleOrMergedFilePath = file.absolutePath,
+                    suggestedFileName = galleryName,
+                    durationSec = ((endWallTimeMs - startWallTimeMs) / 1000L).coerceAtLeast(1L),
+                    lastError = "写入系统相册失败（可能存储空间不足），原片已安全保留，可清理空间后一键重试保存"
                 )
-            }
-            if (uri != null && activeTriggerMode == TriggerMode.AUTO_FULL) {
-                showToast("通话结束，录屏已自动保存到录像库")
+                val allPending = PendingSessionStore.upsertSession(applicationContext, retrySession)
+                RecorderStateHolder.update {
+                    it.copy(
+                        isRecording = false,
+                        isPaused = false,
+                        audioPeak = 0,
+                        pendingSessions = allPending,
+                        statusMessage = "⚠️ 写入相册失败，原片已安全保留在本地待恢复队列，请释放空间后点击「重试保存」"
+                    )
+                }
+                promptUserForPendingSession(retrySession)
+                showToast("写入相册失败，已安全保留原片，可随时重试保存")
             }
         } else {
             val rawRecord = RawVideoRecord(
@@ -796,56 +923,113 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun handleSavePendingReplay() {
-        val pending = RecorderStateHolder.state.value.pendingReplayReview ?: return
-        dismissReplayPrompts()
-        RecorderStateHolder.update { it.copy(pendingReplayReview = null) }
+    private fun resolveTargetSession(sessionId: String?): PendingRecordingSession? {
+        if (!sessionId.isNullOrBlank()) {
+            PendingSessionStore.getSession(applicationContext, sessionId)?.let { return it }
+        }
+        return PendingSessionStore.getSessions(applicationContext).firstOrNull()
+    }
+
+    private fun handleSavePendingSession(sessionId: String?) {
+        val session = resolveTargetSession(sessionId) ?: return
+        dismissReplayPrompts(session.sessionId)
         scope.launch {
-            val segments = pending.segmentPaths.map { File(it) }
-            val dir = pending.replayDirPath.takeIf { it.isNotBlank() }?.let { File(it) }
-            finalizeReplaySave(segments, dir)
+            finalizePendingSessionSave(session)
             if (!isMonitoringActive && !isSessionRecording) {
                 stopSelf()
             }
         }
     }
 
-    private fun handleDiscardPendingReplay() {
-        val pending = RecorderStateHolder.state.value.pendingReplayReview ?: return
-        dismissReplayPrompts()
+    private fun handleDiscardPendingSession(sessionId: String?) {
+        val session = resolveTargetSession(sessionId) ?: return
+        dismissReplayPrompts(session.sessionId)
         scope.launch {
-            pending.segmentPaths.forEach { File(it).delete() }
-            pending.replayDirPath.takeIf { it.isNotBlank() }?.let { cleanupReplayDir(File(it)) }
+            val remaining = PendingSessionStore.removeSessionAndDeleteFiles(
+                applicationContext,
+                session.sessionId,
+                markDiscarded = true
+            )
             RecorderStateHolder.update {
                 it.copy(
-                    pendingReplayReview = null,
-                    statusMessage = "已确认丢弃本次回溯缓存，零空间占用"
+                    pendingReplayReview = remaining.firstOrNull { s -> s.kind == PendingSessionKind.REPLAY_REVIEW }?.let { s ->
+                        PendingReplayReview(s.sessionId, s.replayDirPath, s.segmentPaths, s.durationSec, s.createdAtMs)
+                    },
+                    pendingSessions = remaining,
+                    statusMessage = "已确认丢弃该待处理录像缓存，空间已释放"
                 )
             }
-            showToast("已丢弃本次回溯缓存")
+            showToast("已确认丢弃该缓存")
             if (!isMonitoringActive && !isSessionRecording) {
                 stopSelf()
             }
         }
     }
 
-    private fun finalizeReplaySave(segments: List<File>, replayDir: File?) {
-        RecorderStateHolder.update {
-            it.copy(
-                isRecording = false,
-                isMuxing = true,
-                statusMessage = "正在无损拼接回溯片段（共 ${segments.size} 段）..."
-            )
-        }
-        val mergedTemp = File(cacheDir, GallerySaver.generateFileName("ReplayMerged"))
-        val concatRes = Mp4Concatenator.concat(segments, mergedTemp)
-        cleanupReplayDir(replayDir)
+    private fun finalizePendingSessionSave(session: PendingRecordingSession) {
+        val galleryName = session.suggestedFileName.ifBlank { GallerySaver.generateFileName("CallRec_Replay") }
+        val saveDir = GallerySaver.getCurrentRelativeDir(applicationContext)
 
-        concatRes.onSuccess { mergedFile ->
-            val galleryName = GallerySaver.generateFileName("CallRec_Replay")
-            val uri = GallerySaver.saveVideoToGallery(applicationContext, mergedFile, galleryName)
-            val saveDir = GallerySaver.getCurrentRelativeDir(applicationContext)
-            mergedFile.delete()
+        // Step A: Obtain or build a verified merged/single MP4 (never delete segments until verified!)
+        var readyFile: File? = session.singleOrMergedFilePath.takeIf { it.isNotBlank() }?.let { File(it) }
+            ?.takeIf { it.isFile && it.length() > 16_384L }
+
+        if (readyFile == null) {
+            val segments = session.validSegmentFiles()
+            if (segments.isEmpty()) {
+                val remaining = PendingSessionStore.removeSessionAndDeleteFiles(applicationContext, session.sessionId)
+                RecorderStateHolder.update {
+                    it.copy(isMuxing = false, pendingSessions = remaining, statusMessage = "未找到可保存的有效片段")
+                }
+                return
+            }
+            RecorderStateHolder.update {
+                it.copy(
+                    isRecording = false,
+                    isMuxing = true,
+                    statusMessage = "正在无损拼接回溯片段（共 ${segments.size} 段）..."
+                )
+            }
+            val targetDir = session.replayDirPath.takeIf { it.isNotBlank() }?.let { File(it).apply { mkdirs() } }
+                ?: PendingSessionStore.createSessionDir(applicationContext, session.sessionId)
+            val mergedFile = File(targetDir, GallerySaver.generateFileName("ReplayMerged"))
+            val concatRes = Mp4Concatenator.concat(segments, mergedFile)
+            if (concatRes.isFailure || !mergedFile.isFile || mergedFile.length() <= 16_384L) {
+                runCatching { mergedFile.delete() }
+                val errMsg = concatRes.exceptionOrNull()?.message ?: "拼接结果为空"
+                // KEEP all original segments intact for retry!
+                val failedSession = session.copy(
+                    kind = PendingSessionKind.REPLAY_SAVE_RETRY,
+                    lastError = "回溯拼接失败：$errMsg（原始片段已完整保留，可稍后重试）"
+                )
+                val allPending = PendingSessionStore.upsertSession(applicationContext, failedSession)
+                RecorderStateHolder.update {
+                    it.copy(
+                        isRecording = false,
+                        isReplayBuffering = false,
+                        isReplayCommitted = false,
+                        isMuxing = false,
+                        audioPeak = 0,
+                        pendingSessions = allPending,
+                        statusMessage = "⚠️ 回溯拼接失败：$errMsg（已保留原始片段，可重试保存）"
+                    )
+                }
+                return
+            }
+            // Persist mergedFile path FIRST before attempting gallery write
+            val mergedSession = session.copy(
+                kind = PendingSessionKind.REPLAY_SAVE_RETRY,
+                singleOrMergedFilePath = mergedFile.absolutePath,
+                lastError = ""
+            )
+            PendingSessionStore.upsertSession(applicationContext, mergedSession)
+            readyFile = mergedFile
+        }
+
+        // Step B: Save verified MP4 to MediaStore; ONLY clean up files after verified publish!
+        val uri = GallerySaver.saveVideoToGallery(applicationContext, readyFile, galleryName)
+        if (uri != null) {
+            val remaining = PendingSessionStore.removeSessionAndDeleteFiles(applicationContext, session.sessionId)
             RecorderStateHolder.update {
                 it.copy(
                     isRecording = false,
@@ -854,33 +1038,47 @@ class ScreenCaptureService : Service() {
                     isReplayCommitted = false,
                     isMuxing = false,
                     audioPeak = 0,
-                    lastOutputUri = uri?.toString(),
-                    lastOutputPath = if (uri != null) "$saveDir/$galleryName" else null,
-                    statusMessage = if (uri != null) {
-                        "✅ 回溯视频已拼接保存至：$saveDir/$galleryName"
-                    } else {
-                        "回溯拼接完成，但写入相册失败"
-                    }
+                    lastOutputUri = uri.toString(),
+                    lastOutputPath = "$saveDir/$galleryName",
+                    pendingReplayReview = remaining.firstOrNull { s -> s.kind == PendingSessionKind.REPLAY_REVIEW }?.let { s ->
+                        PendingReplayReview(s.sessionId, s.replayDirPath, s.segmentPaths, s.durationSec, s.createdAtMs)
+                    },
+                    pendingSessions = remaining,
+                    statusMessage = "✅ 录像已完整保存至：$saveDir/$galleryName"
                 )
             }
-            if (uri != null) showToast("回溯录屏已保存到录像库与相册")
-        }.onFailure { err ->
-            mergedTemp.delete()
+            showToast("录像已保存到录像库与相册")
+        } else {
+            // Gallery write failed -> KEEP mergedFile safely in pending_recordings for retry!
+            val retrySession = session.copy(
+                kind = if (session.segmentPaths.isNotEmpty()) PendingSessionKind.REPLAY_SAVE_RETRY else PendingSessionKind.SINGLE_SAVE_RETRY,
+                singleOrMergedFilePath = readyFile.absolutePath,
+                suggestedFileName = galleryName,
+                lastError = "写入系统相册失败（可能空间不足），已保留完整成片，清理空间后可直接一键重试保存"
+            )
+            val allPending = PendingSessionStore.upsertSession(applicationContext, retrySession)
             RecorderStateHolder.update {
                 it.copy(
                     isRecording = false,
+                    isPaused = false,
                     isReplayBuffering = false,
                     isReplayCommitted = false,
                     isMuxing = false,
                     audioPeak = 0,
-                    statusMessage = "回溯片段拼接失败：${err.message}"
+                    pendingSessions = allPending,
+                    statusMessage = "⚠️ 写入相册失败，完整成片已安全保留，可稍后点击重试保存"
                 )
             }
+            showToast("写入相册失败，已安全保留成片，可稍后重试")
         }
     }
 
-    private fun promptUserForPendingReplay(pending: PendingReplayReview) {
-        postReplayPromptNotification(pending)
+    private fun notificationIdForSession(sessionId: String): Int =
+        REPLAY_PROMPT_NOTIFICATION_ID + (sessionId.hashCode() and 0x3FFF)
+
+    private fun promptUserForPendingSession(session: PendingRecordingSession) {
+        postPendingSessionNotification(session)
+        if (session.kind != PendingSessionKind.REPLAY_REVIEW) return
         mainHandler.post {
             try {
                 replayConfirmOverlay?.hide()
@@ -889,72 +1087,94 @@ class ScreenCaptureService : Service() {
                     onSaveClicked = {
                         startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
                             action = ACTION_SAVE_PENDING_REPLAY
+                            putExtra(EXTRA_SESSION_ID, session.sessionId)
                         })
                     },
                     onDiscardClicked = {
                         startService(Intent(applicationContext, ScreenCaptureService::class.java).apply {
                             action = ACTION_DISCARD_PENDING_REPLAY
+                            putExtra(EXTRA_SESSION_ID, session.sessionId)
                         })
                     }
                 )
-                overlay.show(pending.durationSec, pending.segmentPaths.size)
+                overlay.show(session.durationSec, session.segmentPaths.size)
                 replayConfirmOverlay = overlay
             } catch (_: Throwable) {
             }
         }
     }
 
-    private fun dismissReplayPrompts() {
+    private fun dismissReplayPrompts(sessionId: String? = null) {
         mainHandler.post {
             replayConfirmOverlay?.hide()
             replayConfirmOverlay = null
         }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.cancel(REPLAY_PROMPT_NOTIFICATION_ID)
+        if (!sessionId.isNullOrBlank()) {
+            nm.cancel(notificationIdForSession(sessionId))
+        } else {
+            nm.cancel(REPLAY_PROMPT_NOTIFICATION_ID)
+        }
     }
 
-    private fun postReplayPromptNotification(pending: PendingReplayReview) {
+    private fun postPendingSessionNotification(session: PendingRecordingSession) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ch = NotificationChannel(
             PROMPT_CHANNEL_ID,
-            "回溯保存确认提醒",
+            "录像保存确认提醒",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "通话结束时提醒确认是否保存回溯录屏"
+            description = "通话结束或保存失败时提醒确认保存或重试"
         }
         nm.createNotificationChannel(ch)
 
+        val nid = notificationIdForSession(session.sessionId)
         val saveIntent = PendingIntent.getService(
             this,
-            10,
-            Intent(this, ScreenCaptureService::class.java).apply { action = ACTION_SAVE_PENDING_REPLAY },
+            nid * 3 + 1,
+            Intent(this, ScreenCaptureService::class.java).apply {
+                action = ACTION_SAVE_PENDING_REPLAY
+                putExtra(EXTRA_SESSION_ID, session.sessionId)
+            },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val discardIntent = PendingIntent.getService(
             this,
-            11,
-            Intent(this, ScreenCaptureService::class.java).apply { action = ACTION_DISCARD_PENDING_REPLAY },
+            nid * 3 + 2,
+            Intent(this, ScreenCaptureService::class.java).apply {
+                action = ACTION_DISCARD_PENDING_REPLAY
+                putExtra(EXTRA_SESSION_ID, session.sessionId)
+            },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val openIntent = PendingIntent.getActivity(
             this,
-            12,
+            nid * 3 + 3,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val timeStr = String.format("%02d:%02d", pending.durationSec / 60, pending.durationSec % 60)
+        val timeStr = String.format("%02d:%02d", session.durationSec / 60, session.durationSec % 60)
+        val title = when (session.kind) {
+            PendingSessionKind.REPLAY_REVIEW -> "通话已结束，是否保存回溯录屏？"
+            PendingSessionKind.SINGLE_SAVE_RETRY, PendingSessionKind.REPLAY_SAVE_RETRY -> "录像写入相册失败（原片已安全保留）"
+            PendingSessionKind.CRASH_RECOVERED -> "发现可恢复的历史录像缓存"
+        }
+        val body = when (session.kind) {
+            PendingSessionKind.REPLAY_REVIEW -> "已缓存约 $timeStr（共 ${session.segmentPaths.size} 段），点击决定保存或丢弃"
+            else -> session.lastError.ifBlank { "点击立即重试保存至录像库" }
+        }
         val n = NotificationCompat.Builder(this, PROMPT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_save)
-            .setContentTitle("通话已结束，是否保存回溯录屏？")
-            .setContentText("已缓存约 $timeStr（共 ${pending.segmentPaths.size} 段），点击决定保存或丢弃")
+            .setContentTitle(title)
+            .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(false)
             .setContentIntent(openIntent)
             .addAction(android.R.drawable.ic_menu_save, "保存至录像库", saveIntent)
             .addAction(android.R.drawable.ic_menu_delete, "确认丢弃", discardIntent)
             .build()
-        nm.notify(REPLAY_PROMPT_NOTIFICATION_ID, n)
+        nm.notify(nid, n)
     }
 
     private fun cleanupReplayDir(dir: File?) {
@@ -967,6 +1187,11 @@ class ScreenCaptureService : Service() {
     }
 
     private fun releaseProjection() {
+        val vd = persistentVirtualDisplay
+        persistentVirtualDisplay = null
+        if (vd != null) {
+            try { vd.release() } catch (_: Throwable) {}
+        }
         val proj = mediaProjection
         mediaProjection = null
         if (proj != null) {

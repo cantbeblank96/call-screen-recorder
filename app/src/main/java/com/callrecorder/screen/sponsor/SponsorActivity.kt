@@ -39,6 +39,7 @@ class SponsorActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivitySponsorBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        com.callrecorder.screen.ui.SystemBarInsets.apply(binding.root, binding.root)
 
         setupListeners()
         refreshStatusUi()

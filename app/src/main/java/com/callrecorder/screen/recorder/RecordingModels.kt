@@ -69,6 +69,7 @@ data class RawVideoRecord(
 )
 
 data class PendingReplayReview(
+    val sessionId: String = "",
     val replayDirPath: String,
     val segmentPaths: List<String>,
     val durationSec: Long,
@@ -92,6 +93,7 @@ data class RecorderUiState(
     val lastOutputUri: String? = null,
     val pendingRawVideo: RawVideoRecord? = null,
     val pendingReplayReview: PendingReplayReview? = null,
+    val pendingSessions: List<PendingRecordingSession> = emptyList(),
     val isMuxing: Boolean = false,
     val planANoMatchEventId: Long = 0L
 )

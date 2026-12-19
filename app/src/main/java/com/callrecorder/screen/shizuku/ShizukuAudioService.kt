@@ -89,8 +89,10 @@ class ShizukuAudioService : IShizukuAudioService.Stub() {
         workerThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val buffer = ByteArray(1600) // 50ms at 16kHz PCM16 mono
+            val silenceChunk = ByteArray(1600)
             var lastMode = audioManager?.mode ?: AudioManager.MODE_NORMAL
             var consecutiveZeroReads = 0
+            var everProducedAudio = false
             var reopenCooldownUntil = 0L
 
             try {
@@ -108,26 +110,41 @@ class ShizukuAudioService : IShizukuAudioService.Stub() {
                                 consecutiveZeroReads++
                             } else {
                                 consecutiveZeroReads = 0
+                                everProducedAudio = true
                             }
 
-                            // Detect WeChat entering MODE_IN_COMMUNICATION or sustained silence (e.g. client silenced)
+                            // Detect entering VoIP/cellular call mode or sustained dead-zero silencing
+                            // (avoid reopening during normal 1.5s mid-call speech pauses!)
                             val now = System.currentTimeMillis()
                             val curMode = audioManager?.mode ?: lastMode
-                            val modeChangedToCall = (curMode != lastMode && curMode == AudioManager.MODE_IN_COMMUNICATION)
+                            val modeChangedToCall = (curMode != lastMode &&
+                                (curMode == AudioManager.MODE_IN_COMMUNICATION || curMode == AudioManager.MODE_IN_CALL))
                             lastMode = curMode
 
+                            val deadZeroThreshold = if (everProducedAudio) 240 else 40 // ~12s mid-call vs ~2s initial
                             val shouldReopen = now > reopenCooldownUntil &&
-                                (modeChangedToCall || consecutiveZeroReads >= 30) // ~1.5s of pure zeros
+                                (modeChangedToCall || consecutiveZeroReads >= deadZeroThreshold)
 
                             if (shouldReopen && running.get()) {
-                                reopenCooldownUntil = now + 4000L
+                                reopenCooldownUntil = now + 12_000L
                                 consecutiveZeroReads = 0
                                 lastStatus = "REOPENING src=$audioSource mode=$curMode"
+                                val reopenStart = System.currentTimeMillis()
                                 releaseRecorder(rec)
                                 activeRecorder = null
                                 Thread.sleep(150)
                                 val reopened = openAudioRecord(shellContext, audioSource, sampleRate)
                                 if (reopened != null) {
+                                    // Pad silence frames equal to reopen gap so audio stream stays A/V synced
+                                    val gapMs = (System.currentTimeMillis() - reopenStart).coerceIn(0L, 600L)
+                                    val gapBytes = ((gapMs * sampleRate * 2L) / 1000L).toInt() and 0xFFFFFFFE.toInt()
+                                    var left = gapBytes
+                                    while (left > 0 && running.get()) {
+                                        val w = minOf(left, silenceChunk.size)
+                                        fos.write(silenceChunk, 0, w)
+                                        bytesWritten.addAndGet(w.toLong())
+                                        left -= w
+                                    }
                                     activeRecorder = reopened
                                     lastStatus = "RECORDING(reopened) src=$audioSource mode=$curMode"
                                 } else {
@@ -244,7 +261,8 @@ class ShizukuAudioService : IShizukuAudioService.Stub() {
             val ctx = ShellContextHelper.createShellContext() ?: return false
             val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
 
-            val inCommMode = am.mode == AudioManager.MODE_IN_COMMUNICATION
+            val inCommMode = am.mode == AudioManager.MODE_IN_COMMUNICATION ||
+                (!weChatOnly && am.mode == AudioManager.MODE_IN_CALL)
             val hasVoipPlayback = try {
                 am.activePlaybackConfigurations.any {
                     it.audioAttributes.usage == AudioAttributes.USAGE_VOICE_COMMUNICATION

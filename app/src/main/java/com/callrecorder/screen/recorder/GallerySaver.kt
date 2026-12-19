@@ -1,13 +1,17 @@
 package com.callrecorder.screen.recorder
 
+import android.app.PendingIntent
+import android.app.RecoverableSecurityException
 import android.content.ContentValues
 import android.content.Context
+import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -37,8 +41,15 @@ object GallerySaver {
         return "${prefix}_$ts.mp4"
     }
 
+    data class MediaQueryResult(
+        val items: List<SavedVideoItem>,
+        val succeeded: Boolean,
+        val truncated: Boolean = false
+    )
+
     fun saveVideoToGallery(context: Context, sourceFile: File, displayName: String): Uri? {
-        if (!sourceFile.exists() || sourceFile.length() == 0L) return null
+        val expectedBytes = sourceFile.length()
+        if (!sourceFile.exists() || expectedBytes <= 0L) return null
         val targetDir = getCurrentRelativeDir(context)
         val resolver = context.contentResolver
         val values = ContentValues().apply {
@@ -52,14 +63,24 @@ object GallerySaver {
 
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
         return try {
-            resolver.openOutputStream(uri)?.use { out ->
+            val out = resolver.openOutputStream(uri)
+                ?: throw IOException("MediaStore openOutputStream returned null")
+            var copiedBytes = 0L
+            out.use { outputStream ->
                 FileInputStream(sourceFile).use { input ->
-                    input.copyTo(out, bufferSize = 64 * 1024)
+                    copiedBytes = input.copyTo(outputStream, bufferSize = 64 * 1024)
+                    outputStream.flush()
                 }
+            }
+            if (copiedBytes != expectedBytes) {
+                throw IOException("Incomplete write: copied=$copiedBytes expected=$expectedBytes")
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val done = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
-                resolver.update(uri, done, null, null)
+                val updated = resolver.update(uri, done, null, null)
+                if (updated <= 0) {
+                    throw IOException("Failed to publish MediaStore video (IS_PENDING=0 returned $updated)")
+                }
             }
             uri
         } catch (_: Throwable) {
@@ -72,7 +93,8 @@ object GallerySaver {
     }
 
     fun saveAudioToMusic(context: Context, sourceFile: File, displayName: String): Uri? {
-        if (!sourceFile.exists() || sourceFile.length() == 0L) return null
+        val expectedBytes = sourceFile.length()
+        if (!sourceFile.exists() || expectedBytes <= 0L) return null
         val targetDir = "Music/CallScreenRecorder"
         val resolver = context.contentResolver
         val values = ContentValues().apply {
@@ -85,14 +107,24 @@ object GallerySaver {
         }
         val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: return null
         return try {
-            resolver.openOutputStream(uri)?.use { out ->
+            val out = resolver.openOutputStream(uri)
+                ?: throw IOException("MediaStore audio openOutputStream returned null")
+            var copiedBytes = 0L
+            out.use { outputStream ->
                 FileInputStream(sourceFile).use { input ->
-                    input.copyTo(out, bufferSize = 64 * 1024)
+                    copiedBytes = input.copyTo(outputStream, bufferSize = 64 * 1024)
+                    outputStream.flush()
                 }
+            }
+            if (copiedBytes != expectedBytes) {
+                throw IOException("Incomplete audio write: copied=$copiedBytes expected=$expectedBytes")
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val done = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
-                resolver.update(uri, done, null, null)
+                val updated = resolver.update(uri, done, null, null)
+                if (updated <= 0) {
+                    throw IOException("Failed to publish MediaStore audio")
+                }
             }
             uri
         } catch (_: Throwable) {
@@ -104,7 +136,7 @@ object GallerySaver {
         }
     }
 
-    fun listSavedVideos(context: Context, limit: Int = 100): List<SavedVideoItem> {
+    fun querySavedVideos(context: Context, limit: Int = Int.MAX_VALUE): MediaQueryResult {
         val result = mutableListOf<SavedVideoItem>()
         val knownDirs = AppSettings.getKnownSaveDirs(context).toList()
         val projection = arrayOf(
@@ -121,46 +153,78 @@ object GallerySaver {
         val selectionArgs = knownDirs.map { "%${it.trim('/')}%" }.toTypedArray()
         val sortOrder = "${MediaStore.Video.Media.DATE_ADDED} DESC"
 
-        try {
-            context.contentResolver.query(
+        return try {
+            var truncated = false
+            val cursor = context.contentResolver.query(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
                 projection,
                 selection,
                 selectionArgs,
                 sortOrder
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
-                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
-                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
-                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
-                val durCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
-                val relCol = cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
-                val wCol = cursor.getColumnIndex(MediaStore.Video.Media.WIDTH)
-                val hCol = cursor.getColumnIndex(MediaStore.Video.Media.HEIGHT)
-                while (cursor.moveToNext() && result.size < limit) {
-                    val id = cursor.getLong(idCol)
+            ) ?: return MediaQueryResult(emptyList(), succeeded = false)
+
+            cursor.use { c ->
+                val idCol = c.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                val nameCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+                val sizeCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+                val dateCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+                val durCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+                val relCol = c.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
+                val wCol = c.getColumnIndex(MediaStore.Video.Media.WIDTH)
+                val hCol = c.getColumnIndex(MediaStore.Video.Media.HEIGHT)
+                while (c.moveToNext()) {
+                    if (result.size >= limit) {
+                        truncated = true
+                        break
+                    }
+                    val id = c.getLong(idCol)
                     val uri = Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id.toString())
-                    val rel = if (relCol >= 0) cursor.getString(relCol) ?: "Movies/CallScreenRecorder/" else "Movies/CallScreenRecorder/"
-                    val w = if (wCol >= 0) cursor.getInt(wCol) else 0
-                    val h = if (hCol >= 0) cursor.getInt(hCol) else 0
+                    val rel = if (relCol >= 0) c.getString(relCol) ?: "Movies/CallScreenRecorder/" else "Movies/CallScreenRecorder/"
+                    val w = if (wCol >= 0) c.getInt(wCol) else 0
+                    val h = if (hCol >= 0) c.getInt(hCol) else 0
                     val resStr = if (w > 0 && h > 0) "${w}x${h}" else ""
                     result.add(
                         SavedVideoItem(
                             id = id,
                             uri = uri,
-                            displayName = cursor.getString(nameCol) ?: "video.mp4",
-                            sizeBytes = cursor.getLong(sizeCol),
-                            dateAddedSec = cursor.getLong(dateCol),
-                            durationMs = cursor.getLong(durCol),
+                            displayName = c.getString(nameCol) ?: "video.mp4",
+                            sizeBytes = c.getLong(sizeCol),
+                            dateAddedSec = c.getLong(dateCol),
+                            durationMs = c.getLong(durCol),
                             relativePath = rel,
                             resolution = resStr
                         )
                     )
                 }
             }
+            MediaQueryResult(result, succeeded = true, truncated = truncated)
         } catch (_: Throwable) {
+            MediaQueryResult(emptyList(), succeeded = false)
         }
-        return result
+    }
+
+    fun listSavedVideos(context: Context, limit: Int = Int.MAX_VALUE): List<SavedVideoItem> =
+        querySavedVideos(context, limit).items
+
+    /**
+     * Explicitly checks if a single MediaStore row still exists.
+     * Returns true if present, false if definitively absent, or null if query failed/restricted.
+     */
+    fun existsInMediaStore(context: Context, mediaStoreId: Long, isAudio: Boolean): Boolean? {
+        val baseUri = if (isAudio) MediaStore.Audio.Media.EXTERNAL_CONTENT_URI else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val colId = if (isAudio) MediaStore.Audio.Media._ID else MediaStore.Video.Media._ID
+        return try {
+            val cursor = context.contentResolver.query(
+                baseUri,
+                arrayOf(colId),
+                "$colId = ?",
+                arrayOf(mediaStoreId.toString()),
+                null
+            ) ?: return null
+            cursor.use { it.moveToFirst() }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun deleteVideo(context: Context, uri: Uri): Boolean {
@@ -171,7 +235,36 @@ object GallerySaver {
         }
     }
 
-    fun listSavedAudios(context: Context, limit: Int = 150): List<SavedVideoItem> {
+    /**
+     * Attempts to delete a MediaStore item; on Android 10+ Scoped Storage ownership mismatch
+     * (e.g. after reinstall), returns the system consent IntentSender instead of failing silently.
+     */
+    fun tryDeleteOrRequestConsent(context: Context, uri: Uri): Pair<Boolean, IntentSender?> {
+        return try {
+            val ok = context.contentResolver.delete(uri, null, null) > 0
+            if (ok) return true to null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val pi: PendingIntent = MediaStore.createDeleteRequest(context.contentResolver, listOf(uri))
+                false to pi.intentSender
+            } else {
+                false to null
+            }
+        } catch (rse: RecoverableSecurityException) {
+            false to rse.userAction.actionIntent.intentSender
+        } catch (_: SecurityException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                runCatching {
+                    false to MediaStore.createDeleteRequest(context.contentResolver, listOf(uri)).intentSender
+                }.getOrDefault(false to null)
+            } else {
+                false to null
+            }
+        } catch (_: Throwable) {
+            false to null
+        }
+    }
+
+    fun querySavedAudios(context: Context, limit: Int = Int.MAX_VALUE): MediaQueryResult {
         val result = mutableListOf<SavedVideoItem>()
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -184,42 +277,53 @@ object GallerySaver {
         val selection = "${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?"
         val selectionArgs = arrayOf("%Music/CallScreenRecorder%")
         val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
-        try {
-            context.contentResolver.query(
+        return try {
+            var truncated = false
+            val cursor = context.contentResolver.query(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                 projection,
                 selection,
                 selectionArgs,
                 sortOrder
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
-                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
-                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
-                val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-                val relCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
-                while (cursor.moveToNext() && result.size < limit) {
-                    val id = cursor.getLong(idCol)
+            ) ?: return MediaQueryResult(emptyList(), succeeded = false)
+
+            cursor.use { c ->
+                val idCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val nameCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+                val sizeCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                val dateCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                val durCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                val relCol = c.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                while (c.moveToNext()) {
+                    if (result.size >= limit) {
+                        truncated = true
+                        break
+                    }
+                    val id = c.getLong(idCol)
                     val uri = Uri.withAppendedPath(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id.toString())
-                    val rel = if (relCol >= 0) cursor.getString(relCol) ?: "Music/CallScreenRecorder/" else "Music/CallScreenRecorder/"
+                    val rel = if (relCol >= 0) c.getString(relCol) ?: "Music/CallScreenRecorder/" else "Music/CallScreenRecorder/"
                     result.add(
                         SavedVideoItem(
                             id = id,
                             uri = uri,
-                            displayName = cursor.getString(nameCol) ?: "audio.m4a",
-                            sizeBytes = cursor.getLong(sizeCol),
-                            dateAddedSec = cursor.getLong(dateCol),
-                            durationMs = cursor.getLong(durCol),
+                            displayName = c.getString(nameCol) ?: "audio.m4a",
+                            sizeBytes = c.getLong(sizeCol),
+                            dateAddedSec = c.getLong(dateCol),
+                            durationMs = c.getLong(durCol),
                             relativePath = rel,
                             resolution = ""
                         )
                     )
                 }
             }
+            MediaQueryResult(result, succeeded = true, truncated = truncated)
         } catch (_: Throwable) {
+            MediaQueryResult(emptyList(), succeeded = false)
         }
-        return result
     }
+
+    fun listSavedAudios(context: Context, limit: Int = Int.MAX_VALUE): List<SavedVideoItem> =
+        querySavedAudios(context, limit).items
 
     fun renameMedia(context: Context, uri: Uri, newBaseName: String, isAudio: Boolean = false): Boolean {
         val ext = if (isAudio) ".m4a" else ".mp4"
@@ -260,8 +364,15 @@ object GallerySaver {
             ?: emptyList()
     }
 
+    enum class MigrationStatus {
+        MIGRATED_OK,
+        COPIED_OLD_KEEP,
+        FAILED
+    }
+
     data class VideoMigrationResult(
         val ok: Boolean,
+        val status: MigrationStatus = if (ok) MigrationStatus.MIGRATED_OK else MigrationStatus.FAILED,
         val newMediaStoreId: Long = -1L,
         val newUri: Uri? = null,
         val error: String = ""
@@ -269,7 +380,7 @@ object GallerySaver {
 
     fun listVideosNotInDir(context: Context, targetRelativeDir: String): List<SavedVideoItem> {
         val normTarget = targetRelativeDir.trim().trim('/')
-        return listSavedVideos(context, 500).filter { item ->
+        return querySavedVideos(context, Int.MAX_VALUE).items.filter { item ->
             !item.relativePath.trim().trim('/').equals(normTarget, ignoreCase = true)
         }
     }
@@ -277,7 +388,7 @@ object GallerySaver {
     /**
      * Migrates a single MediaStore video into [targetRelativeDir] (e.g. "DCIM/CallScreenRecorder").
      * Prefers Android 10+ atomic RELATIVE_PATH update (instant, zero extra disk space, preserves ID);
-     * falls back to safe copy-then-delete if the ROM restricts in-place move.
+     * falls back to verified byte-count copy -> publish -> delete old row.
      */
     fun migrateVideoToDir(context: Context, item: SavedVideoItem, targetRelativeDir: String): VideoMigrationResult {
         val cleanDir = targetRelativeDir.trim().trim('/')
@@ -291,14 +402,20 @@ object GallerySaver {
                 }
                 val updated = resolver.update(item.uri, values, null, null)
                 if (updated > 0) {
-                    return VideoMigrationResult(ok = true, newMediaStoreId = item.id, newUri = item.uri)
+                    return VideoMigrationResult(
+                        ok = true,
+                        status = MigrationStatus.MIGRATED_OK,
+                        newMediaStoreId = item.id,
+                        newUri = item.uri
+                    )
                 }
             } catch (_: Throwable) {
-                // Fall through to safe copy-then-delete
+                // Fall through to verified copy-then-delete
             }
         }
 
-        // 2. Fallback: stream copy into new MediaStore row, verify, then delete old row
+        // 2. Fallback: stream copy into new MediaStore row, verify byte count & publish, then delete old row
+        var newUri: Uri? = null
         return try {
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, item.displayName)
@@ -308,34 +425,53 @@ object GallerySaver {
                     put(MediaStore.Video.Media.IS_PENDING, 1)
                 }
             }
-            val newUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                ?: return VideoMigrationResult(false, error = "无法在目标目录创建媒体记录")
+            newUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                ?: return VideoMigrationResult(false, MigrationStatus.FAILED, error = "无法在目标目录创建媒体记录")
+
+            val input = resolver.openInputStream(item.uri)
+                ?: throw IOException("无法打开原视频读取流")
+            val out = resolver.openOutputStream(newUri)
+                ?: throw IOException("无法打开目标目录写入流")
 
             var copiedBytes = 0L
-            resolver.openInputStream(item.uri)?.use { input ->
-                resolver.openOutputStream(newUri)?.use { out ->
+            input.use { inp ->
+                out.use { outputStream ->
                     val buf = ByteArray(128 * 1024)
                     while (true) {
-                        val r = input.read(buf)
+                        val r = inp.read(buf)
                         if (r < 0) break
-                        out.write(buf, 0, r)
+                        outputStream.write(buf, 0, r)
                         copiedBytes += r
                     }
+                    outputStream.flush()
                 }
             }
-            if (copiedBytes <= 0L) {
-                try { resolver.delete(newUri, null, null) } catch (_: Throwable) {}
-                return VideoMigrationResult(false, error = "读取原视频流失败")
+            val expectedSize = item.sizeBytes
+            if (copiedBytes <= 0L || (expectedSize > 0L && copiedBytes != expectedSize)) {
+                throw IOException("复制不完整（copied=$copiedBytes, expected=$expectedSize）")
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                resolver.update(newUri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+                val pub = resolver.update(
+                    newUri,
+                    ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
+                    null,
+                    null
+                )
+                if (pub <= 0) throw IOException("发布目标视频记录失败")
             }
-            // Delete old entry only after verified copy
-            try { resolver.delete(item.uri, null, null) } catch (_: Throwable) {}
+            val oldDeleted = runCatching { resolver.delete(item.uri, null, null) > 0 }.getOrDefault(false)
             val newId = runCatching { android.content.ContentUris.parseId(newUri) }.getOrDefault(-1L)
-            VideoMigrationResult(ok = true, newMediaStoreId = newId, newUri = newUri)
+            VideoMigrationResult(
+                ok = true,
+                status = if (oldDeleted) MigrationStatus.MIGRATED_OK else MigrationStatus.COPIED_OLD_KEEP,
+                newMediaStoreId = newId,
+                newUri = newUri
+            )
         } catch (t: Throwable) {
-            VideoMigrationResult(false, error = t.message ?: "迁移失败")
+            if (newUri != null) {
+                runCatching { resolver.delete(newUri, null, null) }
+            }
+            VideoMigrationResult(false, MigrationStatus.FAILED, error = t.message ?: "迁移失败")
         }
     }
 }

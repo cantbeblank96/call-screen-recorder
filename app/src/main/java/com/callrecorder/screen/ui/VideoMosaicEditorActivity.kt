@@ -119,13 +119,14 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
 
-        // Compact single-line Top App Bar
+        // Compact single-line Top App Bar (Android 15 Edge-to-Edge safe via SystemBarInsets)
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(34), dp(10), dp(6))
+            setPadding(dp(10), dp(10), dp(10), dp(6))
             setBackgroundColor(Color.parseColor("#1A1D24"))
         }
+        SystemBarInsets.apply(topBar)
         val btnBack = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "返回"
             textSize = 12f
@@ -367,19 +368,52 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
         panel.addView(btnApply)
 
         panelScroll.addView(panel)
+        SystemBarInsets.apply(null, panel)
         root.addView(panelScroll)
         return root
+    }
+
+    private var sharedRetriever: MediaMetadataRetriever? = null
+    private val retrieverLock = Any()
+
+    override fun onDestroy() {
+        frameJob?.cancel()
+        synchronized(retrieverLock) {
+            runCatching { sharedRetriever?.release() }
+            sharedRetriever = null
+        }
+        super.onDestroy()
+    }
+
+    private fun getOrCreateRetriever(): MediaMetadataRetriever? {
+        return synchronized(retrieverLock) {
+            sharedRetriever ?: runCatching {
+                MediaMetadataRetriever().apply { setDataSource(applicationContext, videoUri) }
+            }.getOrNull()?.also { sharedRetriever = it }
+        }
+    }
+
+    private fun extractScaledFrame(mmr: MediaMetadataRetriever, timeUs: Long): Bitmap? {
+        return runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+                mmr.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 1280)
+            } else {
+                mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }
+        }.getOrNull()
     }
 
     private fun loadMetadataAndFirstFrame() {
         lifecycleScope.launch(Dispatchers.IO) {
             val res = try {
-                val mmr = MediaMetadataRetriever()
-                mmr.setDataSource(applicationContext, videoUri)
-                val dur = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                val bmp = mmr.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                mmr.release()
-                dur to bmp
+                val mmr = getOrCreateRetriever()
+                if (mmr != null) {
+                    val dur = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    val bmp = extractScaledFrame(mmr, 0L)
+                    dur to bmp
+                } else {
+                    0L to null
+                }
             } catch (_: Throwable) {
                 0L to null
             }
@@ -418,12 +452,11 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
     private fun loadPreviewFrame(timeMs: Long) {
         frameJob?.cancel()
         frameJob = lifecycleScope.launch(Dispatchers.IO) {
+            // 90ms debounce avoids decoding dozens of bitmaps during fast finger scrubbing
+            kotlinx.coroutines.delay(90L)
             val bmp = try {
-                val mmr = MediaMetadataRetriever()
-                mmr.setDataSource(applicationContext, videoUri)
-                val f = mmr.getFrameAtTime(timeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                mmr.release()
-                f
+                val mmr = getOrCreateRetriever()
+                if (mmr != null) extractScaledFrame(mmr, timeMs * 1000L) else null
             } catch (_: Throwable) {
                 null
             }

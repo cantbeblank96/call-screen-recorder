@@ -63,16 +63,17 @@ class DemoTutorialActivity : AppCompatActivity() {
     private fun buildRootView(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F8FAFC"))
+            setBackgroundColor(androidx.core.content.ContextCompat.getColor(this@DemoTutorialActivity, com.callrecorder.screen.R.color.csr_page_bg))
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
 
-        // Top Demo Mode Banner
+        // Top Demo Mode Banner (Android 15 Edge-to-Edge safe via SystemBarInsets)
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0F172A"))
-            setPadding(dp(16), dp(36), dp(16), dp(12))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
+        SystemBarInsets.apply(header)
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -135,13 +136,14 @@ class DemoTutorialActivity : AppCompatActivity() {
         scroll.addView(contentContainer)
         root.addView(scroll)
 
-        // Bottom Navigation Bar
+        // Bottom Navigation Bar (Android 15 Edge-to-Edge & Dark Mode safe)
         val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(androidx.core.content.ContextCompat.getColor(this@DemoTutorialActivity, com.callrecorder.screen.R.color.csr_card_bg))
             setPadding(dp(16), dp(10), dp(16), dp(16))
         }
+        SystemBarInsets.apply(null, bottomBar)
         btnPrev = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "上一步"
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) }

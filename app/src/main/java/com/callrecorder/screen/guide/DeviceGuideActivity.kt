@@ -37,6 +37,7 @@ class DeviceGuideActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityDeviceGuideBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        com.callrecorder.screen.ui.SystemBarInsets.apply(binding.root, binding.root)
 
         binding.btnBack.setOnClickListener { finish() }
         binding.btnSwitchBrand.setOnClickListener { showBrandPickerDialog() }

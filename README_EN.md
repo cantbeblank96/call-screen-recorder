@@ -30,49 +30,6 @@
 
 ---
 
-## 📱 Screenshots (Real Device)
-
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/01-record-home.png" width="200" alt="Record Home & Trigger Modes" /><br/>
-      <sub><b>Record Home · 3 Modes</b><br/>Shizuku Ready · Invisible Pill</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/02-tree-canvas-demo.png" width="200" alt="Full-Screen Tree Canvas" /><br/>
-      <sub><b>Full-Screen Tree Canvas</b><br/>Pan &amp; Zoom · Ghost Empty Nodes</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/07-demo-mode.png" width="200" alt="Interactive Demo Mode" /><br/>
-      <sub><b>6-Step Interactive Sandbox</b><br/>Learn Safely Without Touching Files</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/03-me-account.png" width="200" alt="Me Tab & Multi-Device Slots" /><br/>
-      <sub><b>Me Tab &amp; Account Center</b><br/>30-Day Welcome Bonus · Multi-Device</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/04-sponsor-center.png" width="200" alt="Pixel-Art Sponsor Center" /><br/>
-      <sub><b>Pixel-Art Voluntary Sponsor</b><br/>Cumulative ¥10 = Permanent Slot</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/05-feedback-center.png" width="200" alt="Feedback Center & Local Drafts" /><br/>
-      <sub><b>Feedback &amp; Local Draft Box</b><br/>Backlog Guard · Sponsor Priority</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/06-feedback-sysinfo-consent.png" width="200" alt="Transparent System Info Consent" /><br/>
-      <sub><b>Transparent System Info Opt-In</b><br/>Every Field Shown Before Upload</sub>
-    </td>
-    <td align="center" width="25%">
-      <br/><b>✨ Native Built-In Media Suite</b><br/><br/>
-      <sub>• Background H.265 / H.264 Compress<br/>• Lossless M4A Audio Extraction<br/>• Lossless &amp; Frame-Accurate Trim<br/>• GPU GLES20 Region Mosaic<br/>• One-Click Folder Migration<br/>• CN / TW / EN Localization</sub>
-    </td>
-  </tr>
-</table>
-
----
-
 ## Key Features
 
 ### 1. Dual Audio Engines (Adaptive Across Devices)
@@ -94,12 +51,43 @@
   * Whenever an important moment happens, tap **Save** on the floating pill to lock in the preceding N minutes and continue recording seamlessly until the call ends — losslessly concatenated into one continuous MP4.
   * If the call ends before you tap Save (e.g. the other party hangs up first), a **post-call confirmation dialog** pops up so you can still choose **Save to Library** or **Discard** without accidentally losing important conversations.
 
+<p align="center">
+  <img src="docs/screenshots/01-record-home.png" width="240" alt="Record Home & Trigger Modes" />
+</p>
+
 ### 3. Tree-Based Video Group Library, Background Editor & Transparent Sponsorship
 * Clean 4-tab Material 3 navigation (**Record / Library / Me / Settings**) with **Simplified Chinese / Traditional Chinese / English** switching, customizable save folder under `Movies/` or `DCIM/`, optional **Space-Saving Call Mode** (720P · 15FPS · VBR), **H.265 (HEVC)** hardware encoding, and smart **< 10 GB low-storage prompts**.
 * **Modern Gallery & Tree-Based Video Groups**: instant search by filename, `#tag`, date, or operation; smart date section grouping & sorting (newest / largest / longest); organizes original clips and all derived versions (compressed, trimmed, mosaiced, extracted audio) as expandable **Tree View / List View** groups with detached **Empty Node** retention whenever a parent file with children is deleted.
 * **Pure-Native Background Media Suite (Zero FFmpeg Bloat)**: background foreground-service queue for **H.265/H.264 compression**, **lossless M4A audio extraction**, **fast lossless & frame-accurate video trimming**, and a **full-screen GPU GLES20 region mosaic / privacy redaction editor** (multi-region touch box drawing, pixelate or solid mask, optional time window).
 * Built-in **Per-Device Setup Wizard & Interactive Demo Mode**: detects your phone brand/Android version with tailored step-by-step instructions; includes a 6-step zero-risk interactive sandbox tutorial (with demo pan/zoom tree canvas) and one-click historical video migration when changing save folder;
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/02-tree-canvas-demo.png" width="220" alt="Full-Screen Tree Canvas" /><br/>
+      <sub>Full-Screen Tree Canvas (Pan &amp; Zoom · Ghost Empty Nodes)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/07-demo-mode.png" width="220" alt="Interactive Demo Mode" /><br/>
+      <sub>6-Step Zero-Risk Interactive Sandbox</sub>
+    </td>
+  </tr>
+</table>
+
 * **User Feedback & Suggestions Center** (*Me → Support Open Source → 💬 Feedback & Suggestions*): submit directly to the cloud (`10–500` chars, up to `3` auto-compressed screenshots, weekly frequency limit); before every cloud submission, **transparently lists all technical system-info fields** (zero PII) so users can explicitly opt in or opt out to aid reproduction; includes **unresolved backlog protection & local draft box** (auto-prompts saving locally when server/personal open queues are full or offline) and **priority triage for voluntary sponsors**;
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/05-feedback-center.png" width="220" alt="Feedback Center & Local Drafts" /><br/>
+      <sub>Feedback Center · Quotas &amp; Local Draft Box</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/06-feedback-sysinfo-consent.png" width="220" alt="Transparent System Info Consent" /><br/>
+      <sub>Transparent System Info Opt-In Before Upload</sub>
+    </td>
+  </tr>
+</table>
 * **Transparent Voluntary Sponsorship** (see [notes/sponsorship-plan.md](notes/sponsorship-plan.md)): zero third-party ad SDKs, pixel-art 4-tier Sponsor Center (Candy ¥1 / Bread ¥3 / Coffee ¥10 / Custom Red Packet), **cumulative ¥10 permanent device slots**, 6 distinct pure-Canvas celebration animations, a **replayable Milestone Badge Wall + personal history**, and a **live Supporter Leaderboard**.
 
 ---
@@ -178,6 +166,19 @@ flowchart TD
 * ❌ **No Ad SDKs**: Zero third-party ad networks, zero analytics SDKs, zero tracking.
 * 💖 **Voluntary Sponsorship Only**: If you find this app helpful and want to help cover server/maintenance costs, you can optionally support the author in `Me → Sponsor Center` or on Afdian ([https://afdian.com/a/hsukevin96](https://afdian.com/a/hsukevin96)) — Candy ¥1 / Bread ¥3 / Coffee ¥10 / Red Packet.
 * ✨ **Thank-You Perks**: Voluntary sponsors can dismiss the polite monthly splash notice (capped at 4/month; cumulative ¥10 auto-upgrades to Lifetime), enjoy **priority feedback triage**, unlock **6 distinct pure-Canvas celebration animations**, collect **replayable Milestone Badges**, view their sponsorship history, and optionally appear on the **Supporter Leaderboard**. Non-sponsors enjoy the exact same full feature set.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/03-me-account.png" width="220" alt="Me Tab & Multi-Device Slots" /><br/>
+      <sub>Me Tab &amp; Multi-Device Slot Management</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/04-sponsor-center.png" width="220" alt="Pixel-Art Sponsor Center" /><br/>
+      <sub>Pixel-Art 4-Tier Voluntary Sponsor Center</sub>
+    </td>
+  </tr>
+</table>
 
 > Full transparent sponsorship & privacy commitment: [notes/sponsorship-plan.md](notes/sponsorship-plan.md).
 

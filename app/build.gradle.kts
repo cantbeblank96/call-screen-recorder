@@ -18,8 +18,8 @@ android {
         applicationId = "com.callrecorder.screen"
         minSdk = 29
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.3.1"
+        versionCode = 21
+        versionName = "1.4.0"
     }
 
     signingConfigs {
@@ -39,16 +39,16 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
-            val relSign = signingConfigs.getByName("release")
-            if (relSign.storeFile != null) {
-                signingConfig = relSign
-            }
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            val relSign = signingConfigs.getByName("release")
+            if (relSign.storeFile != null) {
+                signingConfig = relSign
+            }
         }
     }
 
@@ -81,4 +81,8 @@ dependencies {
     // Shizuku API (Plan B: Shell-privileged audio capture without root)
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+
+    // JVM unit tests
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

@@ -142,12 +142,13 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
             }
         }
 
-        // Clean 2-line Top Toolbar (zero clipping on any screen width)
+        // Clean 2-line Top Toolbar (Android 15 Edge-to-Edge safe via SystemBarInsets)
         val topHeader = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(34), dp(12), dp(8))
+            setPadding(dp(12), dp(10), dp(12), dp(8))
             setBackgroundColor(Color.parseColor("#1E293B"))
         }
+        SystemBarInsets.apply(topHeader)
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -249,6 +250,7 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
                 gravity = Gravity.BOTTOM
             }
         }
+        SystemBarInsets.apply(null, bottomBar)
         val hintTv = TextView(this).apply {
             text = "单指拖动 · 双指缩放 · 点节点操作"
             setTextColor(Color.parseColor("#94A3B8"))

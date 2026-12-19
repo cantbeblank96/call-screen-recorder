@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import com.callrecorder.screen.IShizukuAudioService
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 
@@ -21,6 +23,7 @@ object ShizukuManager {
     private var service: IShizukuAudioService? = null
     private var activeConnection: ServiceConnection? = null
     private var activeArgs: Shizuku.UserServiceArgs? = null
+    private val bindMutex = Mutex()
 
     fun isBinderAlive(): Boolean = try {
         Shizuku.pingBinder()
@@ -60,47 +63,55 @@ object ShizukuManager {
     }
 
     suspend fun getOrBindService(context: Context): IShizukuAudioService? {
-        val current = service
-        if (current != null && current.asBinder().isBinderAlive) {
-            return current
+        val fast = service
+        if (fast != null && fast.asBinder().isBinderAlive) {
+            return fast
         }
         if (!isPermissionGranted()) return null
 
-        val deferred = CompletableDeferred<IShizukuAudioService?>()
-        val args = Shizuku.UserServiceArgs(
-            ComponentName(context.packageName, ShizukuAudioService::class.java.name)
-        )
-            .daemon(false)
-            .processNameSuffix("audio_service")
-            .debuggable(false)
-            .version(5)
+        return bindMutex.withLock {
+            val current = service
+            if (current != null && current.asBinder().isBinderAlive) {
+                return@withLock current
+            }
+            if (!isPermissionGranted()) return@withLock null
 
-        val conn = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-                val iface = if (binder != null && binder.pingBinder()) {
-                    IShizukuAudioService.Stub.asInterface(binder)
-                } else {
-                    null
+            val deferred = CompletableDeferred<IShizukuAudioService?>()
+            val args = Shizuku.UserServiceArgs(
+                ComponentName(context.packageName, ShizukuAudioService::class.java.name)
+            )
+                .daemon(false)
+                .processNameSuffix("audio_service")
+                .debuggable(false)
+                .version(6)
+
+            val conn = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                    val iface = if (binder != null && binder.pingBinder()) {
+                        IShizukuAudioService.Stub.asInterface(binder)
+                    } else {
+                        null
+                    }
+                    service = iface
+                    if (!deferred.isCompleted) deferred.complete(iface)
                 }
-                service = iface
-                if (!deferred.isCompleted) deferred.complete(iface)
+
+                override fun onServiceDisconnected(name: ComponentName?) {
+                    service = null
+                }
             }
 
-            override fun onServiceDisconnected(name: ComponentName?) {
-                service = null
+            activeArgs = args
+            activeConnection = conn
+
+            try {
+                Shizuku.bindUserService(args, conn)
+            } catch (_: Throwable) {
+                if (!deferred.isCompleted) deferred.complete(null)
             }
+
+            withTimeoutOrNull(6000L) { deferred.await() }
         }
-
-        activeArgs = args
-        activeConnection = conn
-
-        try {
-            Shizuku.bindUserService(args, conn)
-        } catch (_: Throwable) {
-            if (!deferred.isCompleted) deferred.complete(null)
-        }
-
-        return withTimeoutOrNull(6000L) { deferred.await() }
     }
 
     fun stopCaptureOnly() {

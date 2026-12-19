@@ -23,7 +23,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.callrecorder.screen.R
 import com.callrecorder.screen.sponsor.CloudFeedbackItem
 import com.callrecorder.screen.sponsor.FeedbackDraft
 import com.callrecorder.screen.sponsor.FeedbackQuotaState
@@ -128,6 +130,7 @@ class FeedbackActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun col(resId: Int): Int = ContextCompat.getColor(this, resId)
 
     private fun buildRootView(): View {
         val root = LinearLayout(this).apply {
@@ -136,18 +139,20 @@ class FeedbackActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(0xFFF6F7FB.toInt())
+            setBackgroundColor(col(R.color.csr_page_bg))
         }
 
-        // Top Bar
+        // Top Bar (Android 15 Edge-to-Edge safe via SystemBarInsets)
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(0xFF0F172A.toInt())
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
+        SystemBarInsets.apply(topBar)
         val btnBack = TextView(this).apply {
             text = "← 返回"
+            contentDescription = "返回"
             textSize = 14f
             setTextColor(Color.WHITE)
             setPadding(dp(8), dp(6), dp(12), dp(6))
@@ -163,6 +168,7 @@ class FeedbackActivity : AppCompatActivity() {
         }
         val btnRefresh = TextView(this).apply {
             text = "🔄 刷新"
+            contentDescription = "刷新配额与反馈进度"
             textSize = 13.5f
             setTextColor(0xFF93C5FD.toInt())
             setPadding(dp(10), dp(6), dp(8), dp(6))
@@ -181,6 +187,7 @@ class FeedbackActivity : AppCompatActivity() {
                 1f
             )
         }
+        SystemBarInsets.apply(null, scroll, includeImeOnBottom = true)
         val contentCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(28))
@@ -188,7 +195,7 @@ class FeedbackActivity : AppCompatActivity() {
 
         // 0. Sponsor Priority VIP Banner (shown when user is a sponsor)
         cardSponsorPriority = createCard().apply {
-            setCardBackgroundColor(0xFFFFF7ED.toInt())
+            setCardBackgroundColor(col(R.color.csr_vip_bg))
             strokeColor = 0xFFF59E0B.toInt()
             strokeWidth = dp(1)
             visibility = View.GONE
@@ -201,11 +208,11 @@ class FeedbackActivity : AppCompatActivity() {
             text = "⭐ 赞助者专属优先处理通道"
             textSize = 13.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFFB45309.toInt())
+            setTextColor(col(R.color.csr_warn_title))
         })
         tvSponsorPriorityBody = TextView(this).apply {
             textSize = 12f
-            setTextColor(0xFF92400E.toInt())
+            setTextColor(col(R.color.csr_warn_body))
             setPadding(0, dp(3), 0, 0)
             setLineSpacing(dp(2).toFloat(), 1f)
         }
@@ -215,7 +222,7 @@ class FeedbackActivity : AppCompatActivity() {
 
         // 1. Quota & Server Status Card
         val statusCard = createCard().apply {
-            setCardBackgroundColor(Color.WHITE)
+            setCardBackgroundColor(col(R.color.csr_card_bg))
         }
         val statusCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -225,12 +232,12 @@ class FeedbackActivity : AppCompatActivity() {
             text = "📊 云端反馈状态与提交规则"
             textSize = 14f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF0F172A.toInt())
+            setTextColor(col(R.color.csr_text_primary))
         })
         tvQuotaSummary = TextView(this).apply {
             text = "正在获取云端配额与积压状态..."
             textSize = 12.5f
-            setTextColor(0xFF475569.toInt())
+            setTextColor(col(R.color.csr_text_secondary))
             setPadding(0, dp(6), 0, 0)
             setLineSpacing(dp(2).toFloat(), 1f)
         }
@@ -240,7 +247,7 @@ class FeedbackActivity : AppCompatActivity() {
 
         // 2. Backlog / Quota Warning Banner (shown when blocked)
         cardBlockWarning = createCard().apply {
-            setCardBackgroundColor(0xFFFFFBEB.toInt())
+            setCardBackgroundColor(col(R.color.csr_warn_bg))
             strokeColor = 0xFFF59E0B.toInt()
             strokeWidth = dp(1)
             visibility = View.GONE
@@ -253,11 +260,11 @@ class FeedbackActivity : AppCompatActivity() {
             text = "⏳ 暂缓提交至云端 · 推荐先存为本地草稿"
             textSize = 13.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFFB45309.toInt())
+            setTextColor(col(R.color.csr_warn_title))
         })
         tvBlockWarningBody = TextView(this).apply {
             textSize = 12.5f
-            setTextColor(0xFF92400E.toInt())
+            setTextColor(col(R.color.csr_warn_body))
             setPadding(0, dp(4), 0, 0)
             setLineSpacing(dp(2).toFloat(), 1f)
         }
@@ -266,7 +273,7 @@ class FeedbackActivity : AppCompatActivity() {
         contentCol.addView(cardBlockWarning, marginTopParams(10))
 
         // 3. Feedback Composer Card
-        val formCard = createCard().apply { setCardBackgroundColor(Color.WHITE) }
+        val formCard = createCard().apply { setCardBackgroundColor(col(R.color.csr_card_bg)) }
         val formCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
@@ -276,14 +283,14 @@ class FeedbackActivity : AppCompatActivity() {
             text = "✍️ 撰写反馈与建议"
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF0F172A.toInt())
+            setTextColor(col(R.color.csr_text_primary))
         })
 
         tvEditingBanner = TextView(this).apply {
             text = ""
             textSize = 12f
-            setTextColor(0xFF1D4ED8.toInt())
-            setBackgroundColor(0xFFEFF6FF.toInt())
+            setTextColor(col(R.color.csr_info_text))
+            setBackgroundColor(col(R.color.csr_info_bg))
             setPadding(dp(10), dp(6), dp(10), dp(6))
             visibility = View.GONE
         }
@@ -303,17 +310,17 @@ class FeedbackActivity : AppCompatActivity() {
         etContent = EditText(this).apply {
             hint = "请清晰描述您遇到的问题、机型/复现步骤，或希望新增的功能建议（10 ~ 500 字）..."
             textSize = 13.5f
-            setTextColor(0xFF0F172A.toInt())
-            setHintTextColor(0xFF94A3B8.toInt())
+            setTextColor(col(R.color.csr_text_primary))
+            setHintTextColor(col(R.color.csr_hint_text))
             gravity = Gravity.TOP or Gravity.START
             minLines = 5
             maxLines = 9
             setPadding(dp(12), dp(10), dp(12), dp(10))
             filters = arrayOf(InputFilter.LengthFilter(FeedbackStore.DEFAULT_MAX_TEXT_LEN))
             background = GradientDrawable().apply {
-                setColor(0xFFF8FAFC.toInt())
+                setColor(col(R.color.csr_input_bg))
                 cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), 0xFFCBD5E1.toInt())
+                setStroke(dp(1), col(R.color.csr_stroke_subtle))
             }
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -329,7 +336,7 @@ class FeedbackActivity : AppCompatActivity() {
             text = "0 / 500 字（至少 10 字）"
             textSize = 11.5f
             gravity = Gravity.END
-            setTextColor(0xFF64748B.toInt())
+            setTextColor(col(R.color.csr_text_muted))
         }
         formCol.addView(tvCharCounter, marginTopParams(4))
 
@@ -341,7 +348,7 @@ class FeedbackActivity : AppCompatActivity() {
         tvImageCounter = TextView(this).apply {
             text = "🖼️ 附带截图（0 / 3 张，选填）"
             textSize = 13f
-            setTextColor(0xFF334155.toInt())
+            setTextColor(col(R.color.csr_text_secondary))
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -376,15 +383,15 @@ class FeedbackActivity : AppCompatActivity() {
         etContact = EditText(this).apply {
             hint = "选填：联系方式（邮箱 / GitHub / 微信号，仅用于回复定位，最多 80 字）"
             textSize = 12.5f
-            setTextColor(0xFF0F172A.toInt())
-            setHintTextColor(0xFF94A3B8.toInt())
+            setTextColor(col(R.color.csr_text_primary))
+            setHintTextColor(col(R.color.csr_hint_text))
             isSingleLine = true
             setPadding(dp(12), dp(9), dp(12), dp(9))
             filters = arrayOf(InputFilter.LengthFilter(80))
             background = GradientDrawable().apply {
-                setColor(0xFFF8FAFC.toInt())
+                setColor(col(R.color.csr_input_bg))
                 cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), 0xFFCBD5E1.toInt())
+                setStroke(dp(1), col(R.color.csr_stroke_subtle))
             }
         }
         formCol.addView(etContact, marginTopParams(10))
@@ -427,7 +434,7 @@ class FeedbackActivity : AppCompatActivity() {
             text = "📦 本地暂存草稿（0）"
             textSize = 14.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF0F172A.toInt())
+            setTextColor(col(R.color.csr_text_primary))
         }
         contentCol.addView(tvDraftsHeader, marginTopParams(16))
 
@@ -441,7 +448,7 @@ class FeedbackActivity : AppCompatActivity() {
             text = "☁️ 我的云端反馈记录（0）"
             textSize = 14.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF0F172A.toInt())
+            setTextColor(col(R.color.csr_text_primary))
         }
         contentCol.addView(tvHistoryHeader, marginTopParams(16))
 
@@ -480,10 +487,10 @@ class FeedbackActivity : AppCompatActivity() {
             val chip = TextView(this).apply {
                 text = label
                 textSize = 12.5f
-                setTextColor(if (selected) Color.WHITE else 0xFF334155.toInt())
+                setTextColor(if (selected) Color.WHITE else col(R.color.csr_text_secondary))
                 setPadding(dp(12), dp(7), dp(12), dp(7))
                 background = GradientDrawable().apply {
-                    setColor(if (selected) 0xFF0EA5E9.toInt() else 0xFFF1F5F9.toInt())
+                    setColor(if (selected) 0xFF0EA5E9.toInt() else col(R.color.csr_chip_bg))
                     cornerRadius = dp(18).toFloat()
                 }
                 layoutParams = LinearLayout.LayoutParams(
@@ -1082,11 +1089,11 @@ class FeedbackActivity : AppCompatActivity() {
     private fun buildCloudFeedbackCard(f: CloudFeedbackItem, fmt: SimpleDateFormat): View {
         val resolved = f.status.equals("RESOLVED", ignoreCase = true)
         val card = createCard().apply {
-            setCardBackgroundColor(Color.WHITE)
-            strokeColor = if (resolved) 0xFFA7F3D0.toInt() else 0xFFFDE68A.toInt()
+            setCardBackgroundColor(col(R.color.csr_card_bg))
+            strokeColor = if (resolved) 0xFF10B981.toInt() else 0xFFF59E0B.toInt()
             strokeWidth = dp(1)
         }
-        val col = LinearLayout(this).apply {
+        val colLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(11), dp(12), dp(11))
         }
@@ -1100,52 +1107,52 @@ class FeedbackActivity : AppCompatActivity() {
             text = "$vipPrefix#${f.id} · ${FeedbackStore.categoryLabel(f.category)}"
             textSize = 12.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(if (f.isSponsor) 0xFFB45309.toInt() else 0xFF0F172A.toInt())
+            setTextColor(if (f.isSponsor) col(R.color.csr_warn_title) else col(R.color.csr_text_primary))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         topRow.addView(TextView(this).apply {
             text = if (resolved) "✅ 已解决" else "⏳ 待处理"
             textSize = 11.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(if (resolved) 0xFF047857.toInt() else 0xFFB45309.toInt())
+            setTextColor(if (resolved) col(R.color.csr_badge_resolved_text) else col(R.color.csr_badge_open_text))
             setPadding(dp(8), dp(2), dp(8), dp(2))
             background = GradientDrawable().apply {
-                setColor(if (resolved) 0xFFD1FAE5.toInt() else 0xFFFEF3C7.toInt())
+                setColor(if (resolved) col(R.color.csr_badge_resolved_bg) else col(R.color.csr_badge_open_bg))
                 cornerRadius = dp(10).toFloat()
             }
         })
-        col.addView(topRow)
+        colLayout.addView(topRow)
 
-        col.addView(TextView(this).apply {
+        colLayout.addView(TextView(this).apply {
             val imgSuffix = if (f.imageCount > 0) " · 🖼️ 附 ${f.imageCount} 张图" else ""
             val sysSuffix = if (f.hasSystemInfo) " · 📱 附系统信息" else " · 🔒 未附系统信息"
             text = "${fmt.format(Date(f.createdAtSec * 1000L))}$imgSuffix$sysSuffix"
             textSize = 11f
-            setTextColor(0xFF64748B.toInt())
+            setTextColor(col(R.color.csr_text_muted))
             setPadding(0, dp(3), 0, dp(6))
         })
 
-        col.addView(TextView(this).apply {
+        colLayout.addView(TextView(this).apply {
             text = f.content
             textSize = 13f
-            setTextColor(0xFF1E293B.toInt())
+            setTextColor(col(R.color.csr_text_primary))
             setLineSpacing(dp(2).toFloat(), 1f)
         })
 
         if (f.adminReply.isNotBlank()) {
-            col.addView(TextView(this).apply {
+            colLayout.addView(TextView(this).apply {
                 text = "💬 作者回复：${f.adminReply}"
                 textSize = 12.5f
-                setTextColor(0xFF065F46.toInt())
+                setTextColor(col(R.color.csr_success_text))
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 background = GradientDrawable().apply {
-                    setColor(0xFFECFDF5.toInt())
+                    setColor(col(R.color.csr_success_bg))
                     cornerRadius = dp(8).toFloat()
                 }
             }, marginTopParams(8))
         }
 
-        card.addView(col)
+        card.addView(colLayout)
         return card
     }
 }

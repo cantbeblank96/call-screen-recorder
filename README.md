@@ -30,49 +30,6 @@
 
 ---
 
-## 📱 界面一览（真机实拍）
-
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/01-record-home.png" width="200" alt="录制主页与三种触发模式" /><br/>
-      <sub><b>录制主页 · 三大模式</b><br/>Shizuku 就绪 · 悬浮球防入画</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/02-tree-canvas-demo.png" width="200" alt="全屏看树画板与空节点保护" /><br/>
-      <sub><b>全屏看树画板</b><br/>自由拖动缩放 · 空节点保护</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/07-demo-mode.png" width="200" alt="交互式演示模式" /><br/>
-      <sub><b>6 步交互式演示模式</b><br/>零风险沙盒上手全部功能</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/03-me-account.png" width="200" alt="我的页面与权益管理" /><br/>
-      <sub><b>「我的」账号与权益中心</b><br/>注册送 30 天 · 多机同步</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/04-sponsor-center.png" width="200" alt="像素风赞助专页" /><br/>
-      <sub><b>像素风自愿赞助专页</b><br/>累计满 ¥10 解锁永久名额</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/05-feedback-center.png" width="200" alt="用户反馈与本地草稿箱" /><br/>
-      <sub><b>反馈中心与本地草稿箱</b><br/>积压自动提醒 · 赞助者优先</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/screenshots/06-feedback-sysinfo-consent.png" width="200" alt="系统信息透明授权弹窗" /><br/>
-      <sub><b>系统信息透明询问</b><br/>全字段摊开展示 · 自主可选</sub>
-    </td>
-    <td align="center" width="25%">
-      <br/><b>✨ 更多内置纯原生能力</b><br/><br/>
-      <sub>• 后台 H.265 / H.264 压缩<br/>• 无损提取 M4A 纯语音<br/>• 极速无损 / 精确剪辑<br/>• 全屏 GPU 区域打码<br/>• 修改保存目录一键迁移<br/>• 简/繁/英 三语切换</sub>
-    </td>
-  </tr>
-</table>
-
----
-
 ## 核心特性
 
 ### 1. 双录音引擎，按机型自动适配
@@ -94,12 +51,43 @@
   * 通话中聊到重点时，点击悬浮球 **「保存」**，立刻锁定当前前 N 分钟的全部历史内容并继续录完通话，挂断后无损拼接保存为完整视频；
   * 若通话意外挂断或忘记点保存，**挂断后会弹出二次确认窗口**让你决定「保存至录像库」还是「确认丢弃」，既不遗漏重点又节省空间。
 
+<p align="center">
+  <img src="docs/screenshots/01-record-home.png" width="240" alt="录制主页与三种触发模式" />
+</p>
+
 ### 3. 树状录像组管理、后台剪辑/压缩/区域打码与开源赞助体系
 * 底部 4 标签结构（**录制 / 录像库 / 我的 / 设置**），支持 **简体中文 / 繁體中文 / English** 三语切换，支持自定义视频保存位置（`Movies/` 或 `DCIM/` 任意子目录），支持 **省空间通话模式**（720P · 15FPS · VBR 低码率）、**H.265 (HEVC) 高效编码** 以及 **剩余空间不足 10 GB 智能提醒**；
 * **现代相册式树状录像库**：支持按文件名/`#标签`/日期/操作类型实时搜索、按日期智能分组与按时间/体积/时长排序；以**录像组（衍生树）**为单位管理原片及其压缩/剪辑/打码/纯音频子节点，点击展开可一键切换 **树状视图 / 列表视图**，并支持删除含子节点的原片后保留为树中空节点（仅无子节点时才允许彻底移除）；
 * **纯原生后台媒体处理引擎（零 FFmpeg 体积膨胀）**：支持 **后台视频压缩与 H.265/H.264 转换**、**无损提取 M4A 纯语音**、**极速无损 / 精确到帧视频剪辑**、以及 **可视化全屏 GPU 硬件区域打码（马赛克像素块 / 纯黑隐私遮挡，支持多框与指定时段）**，均在后台队列运行并实时展示进度，不打断正常使用；
 * 内置 **本机专属配置向导与交互式演示模式**：自动识别当前手机品牌与系统版本（荣耀 / 华为 / 小米 / OPPO / vivo / 三星及原生 Android）给出针对性说明；提供 6 步零风险交互沙盒教程（含模拟树状画板），首次安装可选体验，也可随时在「我的」折叠入口重温；修改保存位置时支持一键迁移历史录像；
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/02-tree-canvas-demo.png" width="220" alt="全屏看树画板与空节点保护" /><br/>
+      <sub>全屏看树画板（拖动缩放 · 空节点保护）</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/07-demo-mode.png" width="220" alt="交互式演示模式" /><br/>
+      <sub>6 步零风险交互式演示模式</sub>
+    </td>
+  </tr>
+</table>
+
 * **用户反馈与建议中心**（「我的 → 支持开源与免打扰赞助 → 💬 反馈与建议」）：支持直接提交至云端（`10~500` 字、最多附 `3` 张自动压缩截图、单人每周上限 `3` 次）；提交前**主动询问并全字段摊开展示**本机技术系统信息（零个人隐私），由用户自主选择是否附带以便开发者精准复现；内置 **未解决积压保护与本地草稿箱**（积压或离线时自动提醒先存本地草稿，历史问题解决后再一键补交）；**赞助支持过的用户提交的反馈享有优先排期处理**；
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/05-feedback-center.png" width="220" alt="反馈中心与本地草稿箱" /><br/>
+      <sub>反馈中心 · 配额与本地草稿箱</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/06-feedback-sysinfo-consent.png" width="220" alt="系统信息透明授权弹窗" /><br/>
+      <sub>提交前全字段透明展示系统信息 · 自主可选</sub>
+    </td>
+  </tr>
+</table>
 * **开源透明的自愿赞助体系**（详见 [notes/sponsorship-plan.md](notes/sponsorship-plan.md)）：零第三方广告 SDK、零隐私追踪；内置像素风 4 档赞助专页（吃糖 ¥1 / 吃面包 ¥3 / 喝咖啡 ¥10 / 任意红包），支持 **累计金额满 ¥10 解锁永久免打扰设备名额**、**6 档差异化纯 Canvas 粒子庆祝动画**、**过往赞助记录与勋章墙** 以及 **实时赞助鸣谢排行榜**。
 
 ---
@@ -178,6 +166,19 @@ flowchart TD
 * ❌ **没有流氓广告 SDK**：不接入任何第三方广告联盟 SDK，绝不偷偷采集隐私或上传你的通话记录；
 * 💖 **只有自愿赞助**：如果你觉得这个工具帮到了你，欢迎在 App「我的 → 赞助支持作者」或作者爱发电主页 [https://afdian.com/a/hsukevin96](https://afdian.com/a/hsukevin96) 自愿请作者吃颗糖（¥1）、吃个面包（¥3）、喝杯咖啡（¥10）或发个任意金额小红包，用以分摊个人服务器与维护成本；
 * ✨ **对赞助者的小小心意**：每月最多展示 4 次的诚恳开屏提示页可凭赞助免除（金额按分累计，满 ¥10 自动永久免打扰）、**用户反馈中心享有优先排期处理**，并附赠 **6 档纯代码粒子庆祝动画、赞助勋章墙（点击可随时重温特效）与赞助鸣谢排行榜**——即使完全不赞助，软件的全部功能也与赞助者完全一致。
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/03-me-account.png" width="220" alt="我的页面与权益管理" /><br/>
+      <sub>「我的」账号与多机权益中心</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/04-sponsor-center.png" width="220" alt="像素风赞助专页" /><br/>
+      <sub>像素风 4 档自愿赞助专页</sub>
+    </td>
+  </tr>
+</table>
 
 > 透明公开的赞助方案设计与隐私边界说明详见：[notes/sponsorship-plan.md](notes/sponsorship-plan.md)。
 
