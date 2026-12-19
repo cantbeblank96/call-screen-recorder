@@ -23,6 +23,7 @@ import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.FragmentMeBinding
 import com.callrecorder.screen.guide.DeviceGuideActivity
 import com.callrecorder.screen.sponsor.BoundDevice
+import com.callrecorder.screen.sponsor.FeedbackStore
 import com.callrecorder.screen.sponsor.SavedAccount
 import com.callrecorder.screen.sponsor.SponsorActivity
 import com.callrecorder.screen.sponsor.SponsorConfig
@@ -162,7 +163,13 @@ class MeFragment : Fragment() {
 
         val verName = runCatching {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
-        }.getOrNull() ?: "1.2.0"
+        }.getOrNull() ?: "1.3.0"
+        val draftCount = FeedbackStore.getDraftCount(ctx)
+        binding.btnMeFeedback.text = if (draftCount > 0) {
+            getString(R.string.me_feedback_btn_with_drafts, draftCount)
+        } else {
+            getString(R.string.me_feedback_btn)
+        }
         binding.tvMeAboutCollapsedSummary.text = "v$verName · 100% 免费开源 · 查看设备信息与专属向导"
         binding.tvMeDeviceInfo.text = buildString {
             append("${getString(R.string.app_name)} v$verName\n")
@@ -345,6 +352,10 @@ class MeFragment : Fragment() {
 
         binding.btnMePreviewSplash.setOnClickListener {
             SponsorSplashDialog.show(requireContext(), SponsorManager.defaultPreviewCard(), 1, isPreview = true)
+        }
+
+        binding.btnMeFeedback.setOnClickListener {
+            startActivity(FeedbackActivity.createIntent(requireContext()))
         }
 
         binding.btnMeServerUrl.setOnClickListener {

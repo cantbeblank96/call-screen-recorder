@@ -239,4 +239,8 @@
     <string name="plana_honor_old_detail">检测到设备为 %1$s（Android %2$s / API %3$d），系统自带录音仅支持普通电话，不支持微信语音自动录音。建议直接使用「方案 B · Shizuku 实时双录」。</string>
     <string name="plana_unsupported_title">❌ 当前机型未检测到系统通话录音，方案 A 不可用</string>
     <string name="plana_unsupported_detail">%1$s（Android %2$s）未发现系统通话录音目录，请直接使用「方案 B · Shizuku 实时双录」。</string>
+
+    <!-- User Feedback -->
+    <string name="me_feedback_btn">💬 反馈与建议</string>
+    <string name="me_feedback_btn_with_drafts">💬 反馈与建议（%1$d 条本地草稿待提交）</string>
 </resources>

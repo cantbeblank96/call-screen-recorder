@@ -239,4 +239,8 @@
     <string name="plana_honor_old_detail">偵測到裝置為 %1$s（Android %2$s / API %3$d），系統內建錄音僅支援普通電話，不支援微信語音自動錄音。建議直接使用「方案 B · Shizuku 即時雙錄」。</string>
     <string name="plana_unsupported_title">❌ 目前機型未偵測到系統通話錄音，方案 A 不可用</string>
     <string name="plana_unsupported_detail">%1$s（Android %2$s）未發現系統通話錄音資料夾，請直接使用「方案 B · Shizuku 即時雙錄」。</string>
+
+    <!-- User Feedback -->
+    <string name="me_feedback_btn">💬 意見回饋與建議</string>
+    <string name="me_feedback_btn_with_drafts">💬 意見回饋與建議（%1$d 則本地草稿待提交）</string>
 </resources>

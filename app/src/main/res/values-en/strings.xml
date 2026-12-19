@@ -239,4 +239,8 @@
     <string name="plana_honor_old_detail">Detected %1$s (Android %2$s / API %3$d). Built-in call recorder only records cellular calls, not WeChat VoIP. Please use Plan B (Shizuku Real-Time).</string>
     <string name="plana_unsupported_title">❌ No OEM Call Recorder Detected (Plan A Unavailable)</string>
     <string name="plana_unsupported_detail">%1$s (Android %2$s) has no OEM call recording folder. Please use Plan B (Shizuku Real-Time).</string>
+
+    <!-- User Feedback -->
+    <string name="me_feedback_btn">💬 Feedback &amp; Suggestions</string>
+    <string name="me_feedback_btn_with_drafts">💬 Feedback &amp; Suggestions (%1$d local draft(s))</string>
 </resources>

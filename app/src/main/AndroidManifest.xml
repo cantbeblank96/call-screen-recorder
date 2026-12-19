@@ -69,6 +69,11 @@
             android:name=".ui.DemoTutorialActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.FeedbackActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".recorder.ScreenCaptureService"
             android:exported="false"
