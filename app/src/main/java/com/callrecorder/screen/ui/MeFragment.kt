@@ -1,6 +1,8 @@
 package com.callrecorder.screen.ui
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -8,16 +10,20 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.callrecorder.screen.BuildConfig
 import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.FragmentMeBinding
 import com.callrecorder.screen.guide.DeviceGuideActivity
 import com.callrecorder.screen.sponsor.BoundDevice
+import com.callrecorder.screen.sponsor.SavedAccount
 import com.callrecorder.screen.sponsor.SponsorActivity
 import com.callrecorder.screen.sponsor.SponsorConfig
 import com.callrecorder.screen.sponsor.SponsorManager
@@ -123,6 +129,10 @@ class MeFragment : Fragment() {
             binding.tvMeAccountMeta.text = "不登录也可 100% 免费使用全部录屏与录像库功能"
         }
 
+        val savedAccounts = SponsorManager.getSavedAccounts(ctx)
+        binding.btnMeQuickSwitchGuest.visibility = if (!loggedIn && savedAccounts.isNotEmpty()) View.VISIBLE else View.GONE
+        binding.btnMeServerUrl.visibility = if (BuildConfig.DEBUG) View.VISIBLE else View.GONE
+
         val serverUrl = SponsorManager.getServerBaseUrl(ctx)
         val viewed = SponsorManager.getMonthlyViewCount(ctx)
         binding.tvMeSponsorStatus.text = if (supporter.isSupporter) {
@@ -134,18 +144,22 @@ class MeFragment : Fragment() {
             }
             getString(R.string.me_sponsor_active_status, expText, SponsorManager.formatYuan(supporter.totalAmountFen))
         } else {
-            val customUrl = SponsorManager.getCustomServerBaseUrl(ctx)
-            val serverHint = when {
-                customUrl.isNotEmpty() -> "手动指定后端：$customUrl"
-                serverUrl.isNotEmpty() -> "自动寻址后端：$serverUrl"
-                else -> getString(R.string.me_server_not_configured)
+            val serverHint = if (BuildConfig.DEBUG) {
+                val customUrl = SponsorManager.getCustomServerBaseUrl(ctx)
+                when {
+                    customUrl.isNotEmpty() -> "手动调试后端：$customUrl"
+                    serverUrl.isNotEmpty() -> "自动寻址后端：$serverUrl"
+                    else -> getString(R.string.me_server_not_configured)
+                }
+            } else {
+                "云端服务已就绪（自动容灾连接）"
             }
             getString(R.string.me_sponsor_free_status, viewed, SponsorConfig.DEFAULT_MONTHLY_CAP, serverHint)
         }
 
         val verName = runCatching {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
-        }.getOrNull() ?: "0.9.1"
+        }.getOrNull() ?: "0.9.2"
         binding.tvMeDeviceInfo.text = buildString {
             append("${getString(R.string.app_name)} v$verName\n")
             append("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
@@ -229,7 +243,9 @@ class MeFragment : Fragment() {
 
     private fun setupListeners() {
         binding.btnMeRegister.setOnClickListener { showRegisterDialog() }
-        binding.btnMeLogin.setOnClickListener { showLoginDialog() }
+        binding.btnMeLogin.setOnClickListener { showLoginDialog(prefillLast = true) }
+        binding.btnMeQuickSwitchGuest.setOnClickListener { showSwitchAccountDialog() }
+        binding.btnMeSwitchAccount.setOnClickListener { showSwitchAccountDialog() }
 
         binding.btnMeLogout.setOnClickListener {
             MaterialAlertDialogBuilder(requireContext())
@@ -376,18 +392,29 @@ class MeFragment : Fragment() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad / 2, pad, 0)
         }
-        val etUser = EditText(ctx).apply { hint = "用户名（3~24 位，如 kevin96）" }
+        val etUser = EditText(ctx).apply {
+            hint = "用户名（3~24 位，如 kevin96）"
+            isSingleLine = true
+        }
         val etPass = EditText(ctx).apply {
             hint = "密码（至少 6 位）"
+            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val etEmail = EditText(ctx).apply {
             hint = "找回账号密码的邮箱（选填）"
+            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        val cbRemember = CheckBox(ctx).apply {
+            text = "记住账号和密码（加密存储，支持一键切换）"
+            textSize = 12.5f
+            isChecked = SponsorManager.getRememberPasswordDefault(ctx)
         }
         layout.addView(etUser)
         layout.addView(etPass)
         layout.addView(etEmail)
+        layout.addView(cbRemember)
 
         MaterialAlertDialogBuilder(ctx)
             .setTitle("🎁 注册账号（即送 30 天免打扰）")
@@ -397,6 +424,8 @@ class MeFragment : Fragment() {
                 val u = etUser.text.toString().trim()
                 val p = etPass.text.toString()
                 val em = etEmail.text.toString().trim().ifEmpty { null }
+                val remember = cbRemember.isChecked
+                SponsorManager.setRememberPasswordDefault(ctx, remember)
                 if (u.length < 3 || p.length < 6) {
                     Toast.makeText(ctx, "用户名至少 3 位、密码至少 6 位", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
@@ -405,6 +434,9 @@ class MeFragment : Fragment() {
                     val res = SponsorManager.register(ctx.applicationContext, u, p, em)
                     withContext(Dispatchers.Main) {
                         res.onSuccess { state ->
+                            if (remember) {
+                                SponsorManager.saveAccountCredential(ctx.applicationContext, state.username, p, state.nickname)
+                            }
                             refreshUi()
                             val msg = if (state.bonusGranted) {
                                 "🎉 注册成功！已赠送 ${state.bonusDays} 天免打扰到本机！"
@@ -422,20 +454,84 @@ class MeFragment : Fragment() {
             .show()
     }
 
-    private fun showLoginDialog() {
+    private fun showLoginDialog(prefillLast: Boolean = true) {
         val ctx = requireContext()
-        val pad = (20 * resources.displayMetrics.density).toInt()
+        val d = resources.displayMetrics.density
+        val pad = (20 * d).toInt()
         val layout = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad / 2, pad, 0)
         }
-        val etUser = EditText(ctx).apply { hint = "用户名" }
+
+        val saved = SponsorManager.getSavedAccounts(ctx)
+        val etUser = EditText(ctx).apply {
+            hint = "用户名"
+            isSingleLine = true
+        }
         val etPass = EditText(ctx).apply {
             hint = "密码"
+            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
+        val cbRemember = CheckBox(ctx).apply {
+            text = "记住账号和密码（加密存储，支持一键切换）"
+            textSize = 12.5f
+            isChecked = SponsorManager.getRememberPasswordDefault(ctx)
+        }
+
+        if (saved.isNotEmpty()) {
+            val lbl = TextView(ctx).apply {
+                text = "已保存账号（点选自动填充）："
+                textSize = 11.5f
+                alpha = 0.72f
+            }
+            val chipRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
+            }
+            saved.forEach { acc ->
+                val chip = TextView(ctx).apply {
+                    text = if (acc.nickname.isNotBlank() && acc.nickname != acc.username) {
+                        "${acc.nickname} (@${acc.username})"
+                    } else {
+                        "@${acc.username}"
+                    }
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#047857"))
+                    setPadding((10 * d).toInt(), (5 * d).toInt(), (10 * d).toInt(), (5 * d).toInt())
+                    background = GradientDrawable().apply {
+                        setColor(Color.argb(30, 16, 185, 129))
+                        cornerRadius = 16 * d
+                        setStroke((1 * d).toInt(), Color.argb(120, 16, 185, 129))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = (6 * d).toInt() }
+                    setOnClickListener {
+                        etUser.setText(acc.username)
+                        etPass.setText(acc.password)
+                        cbRemember.isChecked = true
+                    }
+                }
+                chipRow.addView(chip)
+            }
+            val hsv = HorizontalScrollView(ctx).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(chipRow)
+            }
+            layout.addView(lbl)
+            layout.addView(hsv)
+
+            if (prefillLast) {
+                etUser.setText(saved.first().username)
+                etPass.setText(saved.first().password)
+            }
+        }
+
         layout.addView(etUser)
         layout.addView(etPass)
+        layout.addView(cbRemember)
 
         MaterialAlertDialogBuilder(ctx)
             .setTitle("登录账号")
@@ -443,20 +539,95 @@ class MeFragment : Fragment() {
             .setPositiveButton("登录") { _, _ ->
                 val u = etUser.text.toString().trim()
                 val p = etPass.text.toString()
+                val remember = cbRemember.isChecked
+                SponsorManager.setRememberPasswordDefault(ctx, remember)
                 if (u.isEmpty() || p.isEmpty()) return@setPositiveButton
-                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                    val res = SponsorManager.login(ctx.applicationContext, u, p)
-                    withContext(Dispatchers.Main) {
-                        res.onSuccess {
-                            refreshUi()
-                            Toast.makeText(ctx, "✅ 登录成功，已同步账号与设备列表", Toast.LENGTH_SHORT).show()
-                        }.onFailure { err ->
-                            Toast.makeText(ctx, err.message ?: "登录失败", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
+                performLogin(u, p, remember)
             }
             .setNegativeButton(getString(R.string.common_cancel), null)
+            .show()
+    }
+
+    private fun performLogin(username: String, password: String, remember: Boolean, switchToast: Boolean = false) {
+        val ctx = requireContext()
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            val res = SponsorManager.login(ctx.applicationContext, username, password)
+            withContext(Dispatchers.Main) {
+                res.onSuccess { state ->
+                    if (remember) {
+                        SponsorManager.saveAccountCredential(ctx.applicationContext, state.username, password, state.nickname)
+                    }
+                    if (_binding != null) refreshUi()
+                    val msg = if (switchToast) {
+                        "✅ 已切换至账号 ${state.nickname} (@${state.username})"
+                    } else {
+                        "✅ 登录成功，已同步账号与设备列表"
+                    }
+                    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(ctx, err.message ?: "登录失败", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun showSwitchAccountDialog() {
+        val ctx = requireContext()
+        val saved = SponsorManager.getSavedAccounts(ctx)
+        val currentUser = SponsorManager.getCachedAccount(ctx)?.username?.takeIf { SponsorManager.isLoggedIn(ctx) }
+
+        if (saved.isEmpty()) {
+            showLoginDialog(prefillLast = false)
+            return
+        }
+
+        val labels = saved.map { acc ->
+            val display = if (acc.nickname.isNotBlank() && acc.nickname != acc.username) {
+                "${acc.nickname} (@${acc.username})"
+            } else {
+                "@${acc.username}"
+            }
+            if (currentUser != null && acc.username.equals(currentUser, ignoreCase = true)) {
+                "✅ $display（当前登录）"
+            } else {
+                "👤 $display"
+            }
+        }.toTypedArray()
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("⚡ 快速切换账号")
+            .setItems(labels) { _, which ->
+                val picked: SavedAccount = saved[which]
+                if (currentUser != null && picked.username.equals(currentUser, ignoreCase = true)) {
+                    Toast.makeText(ctx, "当前已是该账号", Toast.LENGTH_SHORT).show()
+                    return@setItems
+                }
+                Toast.makeText(ctx, "正在切换至 @${picked.username}...", Toast.LENGTH_SHORT).show()
+                performLogin(picked.username, picked.password, remember = true, switchToast = true)
+            }
+            .setPositiveButton("➕ 登录其他账号") { _, _ -> showLoginDialog(prefillLast = false) }
+            .setNeutralButton("🗑️ 管理已保存") { _, _ -> showManageSavedAccountsDialog() }
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .show()
+    }
+
+    private fun showManageSavedAccountsDialog() {
+        val ctx = requireContext()
+        val saved = SponsorManager.getSavedAccounts(ctx)
+        if (saved.isEmpty()) {
+            Toast.makeText(ctx, "暂无已保存的账号密码", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = saved.map { "🗑️ 移除 @${it.username}${if (it.nickname.isNotBlank()) "（${it.nickname}）" else ""}" }.toTypedArray()
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("管理已保存账号（点选移除本地密码）")
+            .setItems(labels) { _, which ->
+                val target = saved[which]
+                SponsorManager.removeSavedAccount(ctx, target.username)
+                refreshUi()
+                Toast.makeText(ctx, "已移除 @${target.username} 的本地记住密码", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("关闭", null)
             .show()
     }
 

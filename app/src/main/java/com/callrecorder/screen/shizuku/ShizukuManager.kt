@@ -73,7 +73,7 @@ object ShizukuManager {
             .daemon(false)
             .processNameSuffix("audio_service")
             .debuggable(false)
-            .version(4)
+            .version(5)
 
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {

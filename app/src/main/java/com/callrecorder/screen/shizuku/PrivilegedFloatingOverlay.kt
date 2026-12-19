@@ -1,13 +1,18 @@
 package com.callrecorder.screen.shizuku
 
 import android.annotation.SuppressLint
+import android.content.AttributionSource
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
+import android.os.Process
+import android.view.ContextThemeWrapper
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.SurfaceControl
@@ -34,7 +39,8 @@ import kotlin.math.abs
  */
 class PrivilegedFloatingOverlay {
 
-    private var mainHandler: Handler? = null
+    private var uiThread: HandlerThread? = null
+    private var uiHandler: Handler? = null
     private var wm: WindowManager? = null
     private var rootView: View? = null
     private var timerText: TextView? = null
@@ -45,12 +51,66 @@ class PrivilegedFloatingOverlay {
     private var containerBg: GradientDrawable? = null
     private var density: Float = 3f
     private var actionCallback: IOverlayActionCallback? = null
+    @Volatile
+    var lastError: String = ""
+        private set
+
+    private fun ensureUiHandler(): Handler {
+        synchronized(this) {
+            val existing = uiHandler
+            val thread = uiThread
+            if (existing != null && thread != null && thread.isAlive) {
+                return existing
+            }
+            val newThread = HandlerThread("PrivilegedOverlayUI").apply { start() }
+            val newHandler = Handler(newThread.looper)
+            uiThread = newThread
+            uiHandler = newHandler
+            return newHandler
+        }
+    }
+
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi")
+    private fun createWindowUiContext(shellCtx: Context): Context {
+        val dm = shellCtx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val display = dm?.getDisplay(Display.DEFAULT_DISPLAY)
+        val base = when {
+            display != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                try {
+                    shellCtx.createDisplayContext(display)
+                        .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+                } catch (_: Throwable) {
+                    shellCtx.createDisplayContext(display)
+                }
+            }
+            display != null -> shellCtx.createDisplayContext(display)
+            else -> shellCtx
+        }
+        // Preserve com.android.shell opPackageName & AttributionSource for WMS / AppOps
+        val uid = Process.myUid()
+        val targetPkg = if (uid == 2000) "com.android.shell" else "android"
+        try {
+            val ctxImplClass = Class.forName("android.app.ContextImpl")
+            if (ctxImplClass.isInstance(base)) {
+                ctxImplClass.getDeclaredField("mOpPackageName").apply { isAccessible = true }.set(base, targetPkg)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val attrSource = AttributionSource.Builder(uid).setPackageName(targetPkg).build()
+                    ctxImplClass.getDeclaredField("mAttributionSource").apply { isAccessible = true }.set(base, attrSource)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return ContextThemeWrapper(base, android.R.style.Theme_DeviceDefault)
+    }
 
     fun show(isReplayUncommitted: Boolean, callback: IOverlayActionCallback?): Boolean {
-        val shellCtx = ShellContextHelper.createShellContext() ?: return false
-        val looper = Looper.getMainLooper() ?: return false
-        val handler = Handler(looper)
-        mainHandler = handler
+        lastError = ""
+        val shellCtx = ShellContextHelper.createShellContext()
+        if (shellCtx == null) {
+            lastError = "createShellContext returned null"
+            return false
+        }
+        val handler = ensureUiHandler()
         actionCallback = callback
 
         val ok = AtomicBoolean(false)
@@ -59,13 +119,16 @@ class PrivilegedFloatingOverlay {
         handler.post {
             try {
                 hideOnMainThread()
-                val windowManager = shellCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                val uiCtx = createWindowUiContext(shellCtx)
+                val windowManager = uiCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                    ?: shellCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
                 if (windowManager == null) {
+                    lastError = "WindowManager is null"
                     latch.countDown()
                     return@post
                 }
                 wm = windowManager
-                density = shellCtx.resources.displayMetrics.density
+                density = uiCtx.resources.displayMetrics.density
                 fun dp(v: Int) = (v * density).toInt()
 
                 val bg = GradientDrawable().apply {
@@ -75,14 +138,14 @@ class PrivilegedFloatingOverlay {
                 }
                 containerBg = bg
 
-                val container = LinearLayout(shellCtx).apply {
+                val container = LinearLayout(uiCtx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                     background = bg
                 }
 
-                val dot = View(shellCtx).apply {
+                val dot = View(uiCtx).apply {
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
                         setColor(Color.parseColor("#FF5252"))
@@ -92,7 +155,7 @@ class PrivilegedFloatingOverlay {
                     }
                 }
 
-                val tvTime = TextView(shellCtx).apply {
+                val tvTime = TextView(uiCtx).apply {
                     text = "00:00"
                     setTextColor(Color.WHITE)
                     textSize = 13f
@@ -104,7 +167,7 @@ class PrivilegedFloatingOverlay {
                     }
                 }
 
-                val saveBtn = TextView(shellCtx).apply {
+                val saveBtn = TextView(uiCtx).apply {
                     text = "保存"
                     setTextColor(Color.WHITE)
                     textSize = 12f
@@ -127,7 +190,7 @@ class PrivilegedFloatingOverlay {
                     }
                 }
 
-                val pauseBtn = TextView(shellCtx).apply {
+                val pauseBtn = TextView(uiCtx).apply {
                     text = "暂停"
                     setTextColor(Color.WHITE)
                     textSize = 12f
@@ -150,7 +213,7 @@ class PrivilegedFloatingOverlay {
                     }
                 }
 
-                val stopBtn = TextView(shellCtx).apply {
+                val stopBtn = TextView(uiCtx).apply {
                     text = "停止"
                     setTextColor(Color.WHITE)
                     textSize = 12f
@@ -224,7 +287,18 @@ class PrivilegedFloatingOverlay {
                     }
                 }
 
-                windowManager.addView(container, params)
+                try {
+                    windowManager.addView(container, params)
+                } catch (firstErr: Throwable) {
+                    // Retry without privateFlags if ROM restricts them (SurfaceControl.setSkipScreenshot still applies)
+                    try {
+                        WindowManager.LayoutParams::class.java.getField("privateFlags").setInt(params, 0)
+                        windowManager.addView(container, params)
+                    } catch (secondErr: Throwable) {
+                        lastError = "${firstErr.javaClass.simpleName}: ${firstErr.message} / retry: ${secondErr.message}"
+                        throw secondErr
+                    }
+                }
                 rootView = container
                 timerText = tvTime
                 dotView = dot
@@ -238,7 +312,8 @@ class PrivilegedFloatingOverlay {
                 container.postDelayed({ applySkipScreenshotToSurface(container) }, 250L)
 
                 ok.set(true)
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                if (lastError.isEmpty()) lastError = "${t.javaClass.simpleName}: ${t.message}"
                 ok.set(false)
             } finally {
                 latch.countDown()
@@ -246,14 +321,16 @@ class PrivilegedFloatingOverlay {
         }
 
         try {
-            latch.await(1800L, TimeUnit.MILLISECONDS)
+            if (!latch.await(2500L, TimeUnit.MILLISECONDS)) {
+                lastError = "overlay UI thread timed out"
+            }
         } catch (_: Throwable) {
         }
         return ok.get()
     }
 
     fun update(label: String, audioPeak: Int, isReplayUncommitted: Boolean, isPaused: Boolean) {
-        val handler = mainHandler ?: return
+        val handler = uiHandler ?: return
         handler.post {
             val tv = timerText ?: return@post
             tv.text = label
@@ -273,7 +350,7 @@ class PrivilegedFloatingOverlay {
     }
 
     fun hide() {
-        val handler = mainHandler
+        val handler = uiHandler
         actionCallback = null
         if (handler != null) {
             handler.post { hideOnMainThread() }

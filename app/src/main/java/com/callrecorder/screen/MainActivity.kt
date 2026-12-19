@@ -138,6 +138,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun maybeShowMonthlySponsorSplash() {
+        val inGracePeriod = SponsorManager.recordAndCheckGraceLaunch(applicationContext)
         if (SponsorManager.getServerBaseUrl(this).isEmpty()) return
 
         lifecycleScope.launch(Dispatchers.IO) {
@@ -145,6 +146,9 @@ class MainActivity : AppCompatActivity() {
             if (SponsorManager.isLoggedIn(applicationContext)) {
                 SponsorManager.fetchMeAndSync(applicationContext)
             }
+            // Never interrupt a brand-new user during their first few launches
+            if (inGracePeriod) return@launch
+
             val status = SponsorManager.getSupporterStatus(applicationContext)
             if (status.isSupporter) return@launch
 

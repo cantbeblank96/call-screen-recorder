@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.callrecorder.screen.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -13,12 +16,18 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyFactory
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.pow
@@ -96,6 +105,13 @@ data class RemoteSponsorCard(
     val topSponsors: List<LeaderboardEntry> = emptyList()
 )
 
+data class SavedAccount(
+    val username: String,
+    val password: String,
+    val nickname: String = "",
+    val lastUsedAt: Long = 0L
+)
+
 data class SupporterStatus(
     val isSupporter: Boolean,
     val tier: String = "",
@@ -120,6 +136,7 @@ data class SupporterStatus(
 object SponsorManager {
 
     const val LIFETIME_THRESHOLD_FEN = 1000L
+    const val GRACE_LAUNCH_COUNT = 5
 
     private const val PREF_NAME = "call_recorder_sponsor_prefs"
     private const val KEY_SERVER_URL = "custom_server_url"
@@ -130,6 +147,10 @@ object SponsorManager {
     private const val KEY_LOCAL_HISTORY = "local_sponsor_history_json"
     private const val KEY_VIEW_MONTH = "sponsor_view_month"
     private const val KEY_VIEW_COUNT = "sponsor_view_count"
+    private const val KEY_TOTAL_LAUNCH_COUNT = "total_launch_count"
+    private const val KEY_SAVED_ACCOUNTS_ENC = "saved_accounts_enc_v1"
+    private const val KEY_REMEMBER_DEFAULT = "remember_password_default"
+    private const val KEYSTORE_ALIAS = "csr_saved_accounts_aes_v1"
 
     val MILESTONE_BADGES: List<MilestoneBadge> = listOf(
         MilestoneBadge(0, 100L, "🍬", "甜蜜初遇", "甜蜜糖果派对"),
@@ -142,8 +163,11 @@ object SponsorManager {
 
     private fun sp(context: Context) = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
-    fun getCustomServerBaseUrl(context: Context): String =
-        (sp(context).getString(KEY_SERVER_URL, null) ?: "").trim().trimEnd('/')
+    fun getCustomServerBaseUrl(context: Context): String {
+        // Release builds NEVER accept custom server overrides to prevent forged-server spoofing.
+        if (!BuildConfig.DEBUG) return ""
+        return (sp(context).getString(KEY_SERVER_URL, null) ?: "").trim().trimEnd('/')
+    }
 
     fun getServerBaseUrl(context: Context): String {
         val custom = getCustomServerBaseUrl(context)
@@ -159,8 +183,154 @@ object SponsorManager {
     }
 
     fun setCustomServerBaseUrl(context: Context, url: String?) {
+        if (!BuildConfig.DEBUG) return
         sp(context).edit().putString(KEY_SERVER_URL, url?.trim()?.trimEnd('/') ?: "").apply()
         EndpointResolver.invalidateCache(context)
+    }
+
+    /**
+     * Increments cold-launch count and returns true while the user is within the initial
+     * grace period (first [GRACE_LAUNCH_COUNT] launches -> zero sponsor splash interruption).
+     */
+    fun recordAndCheckGraceLaunch(context: Context): Boolean {
+        val prefs = sp(context)
+        val next = prefs.getInt(KEY_TOTAL_LAUNCH_COUNT, 0) + 1
+        prefs.edit().putInt(KEY_TOTAL_LAUNCH_COUNT, next).apply()
+        return next <= GRACE_LAUNCH_COUNT
+    }
+
+    fun getTotalLaunchCount(context: Context): Int = sp(context).getInt(KEY_TOTAL_LAUNCH_COUNT, 0)
+
+    // -----------------------------------------------------------------------
+    // Encrypted Saved Accounts Store (Remember Password + Quick Account Switcher)
+    // -----------------------------------------------------------------------
+    fun getRememberPasswordDefault(context: Context): Boolean =
+        sp(context).getBoolean(KEY_REMEMBER_DEFAULT, true)
+
+    fun setRememberPasswordDefault(context: Context, remember: Boolean) {
+        sp(context).edit().putBoolean(KEY_REMEMBER_DEFAULT, remember).apply()
+    }
+
+    private fun getOrCreateLocalCredKey(context: Context): SecretKey {
+        return try {
+            val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val existing = ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
+            if (existing != null) return existing
+            val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            kg.init(
+                KeyGenParameterSpec.Builder(
+                    KEYSTORE_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+            )
+            kg.generateKey()
+        } catch (_: Throwable) {
+            // Safe device-bound fallback if AndroidKeyStore is unavailable on an exotic ROM
+            val raw = MessageDigest.getInstance("SHA-256")
+                .digest("csr-local-cred:${getAnonymousDeviceHash(context)}".toByteArray(Charsets.UTF_8))
+            SecretKeySpec(raw, "AES")
+        }
+    }
+
+    private fun encryptSavedAccountsJson(context: Context, jsonStr: String): String? {
+        return try {
+            val key = getOrCreateLocalCredKey(context)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(Cipher.ENCRYPT_MODE, key)
+            }
+            val iv = cipher.iv
+            val ct = cipher.doFinal(jsonStr.toByteArray(Charsets.UTF_8))
+            val combined = ByteArray(1 + iv.size + ct.size)
+            combined[0] = iv.size.toByte()
+            System.arraycopy(iv, 0, combined, 1, iv.size)
+            System.arraycopy(ct, 0, combined, 1 + iv.size, ct.size)
+            Base64.encodeToString(combined, Base64.NO_WRAP)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun decryptSavedAccountsJson(context: Context, blob: String): String? {
+        return try {
+            val combined = Base64.decode(blob, Base64.DEFAULT)
+            if (combined.size < 14) return null
+            val ivLen = combined[0].toInt() and 0xFF
+            if (ivLen < 8 || combined.size <= 1 + ivLen) return null
+            val iv = combined.copyOfRange(1, 1 + ivLen)
+            val ct = combined.copyOfRange(1 + ivLen, combined.size)
+            val key = getOrCreateLocalCredKey(context)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            }
+            String(cipher.doFinal(ct), Charsets.UTF_8)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun getSavedAccounts(context: Context): List<SavedAccount> {
+        val enc = sp(context).getString(KEY_SAVED_ACCOUNTS_ENC, null) ?: return emptyList()
+        val raw = decryptSavedAccountsJson(context, enc) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val out = mutableListOf<SavedAccount>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val u = o.optString("username", "").trim()
+                val p = o.optString("password", "")
+                if (u.isNotEmpty() && p.isNotEmpty()) {
+                    out.add(
+                        SavedAccount(
+                            username = u,
+                            password = p,
+                            nickname = o.optString("nickname", ""),
+                            lastUsedAt = o.optLong("last_used_at", 0L)
+                        )
+                    )
+                }
+            }
+            out.sortedByDescending { it.lastUsedAt }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveAccountCredential(context: Context, username: String, password: String, nickname: String = "") {
+        val cleanUser = username.trim()
+        if (cleanUser.isEmpty() || password.isEmpty()) return
+        val existing = getSavedAccounts(context).filterNot { it.username.equals(cleanUser, ignoreCase = true) }
+        val updated = listOf(
+            SavedAccount(
+                username = cleanUser,
+                password = password,
+                nickname = nickname.trim(),
+                lastUsedAt = System.currentTimeMillis()
+            )
+        ) + existing.take(9)
+        writeSavedAccounts(context, updated)
+    }
+
+    fun removeSavedAccount(context: Context, username: String) {
+        val remaining = getSavedAccounts(context).filterNot { it.username.equals(username.trim(), ignoreCase = true) }
+        writeSavedAccounts(context, remaining)
+    }
+
+    private fun writeSavedAccounts(context: Context, list: List<SavedAccount>) {
+        val arr = JSONArray()
+        list.forEach { a ->
+            arr.put(
+                JSONObject().apply {
+                    put("username", a.username)
+                    put("password", a.password)
+                    put("nickname", a.nickname)
+                    put("last_used_at", a.lastUsedAt)
+                }
+            )
+        }
+        val enc = encryptSavedAccountsJson(context, arr.toString()) ?: return
+        sp(context).edit().putString(KEY_SAVED_ACCOUNTS_ENC, enc).apply()
     }
 
     fun getSessionToken(context: Context): String? =
@@ -707,8 +877,8 @@ object SponsorManager {
             val sigB64 = parts[1]
 
             val pubKeyB64 = SponsorConfig.PUBLIC_KEY_SPKI_B64.trim()
-            val isManualDevServer = getCustomServerBaseUrl(context).isNotEmpty()
-            if (pubKeyB64.isNotEmpty() && !isManualDevServer) {
+            val allowDebugCustomSkip = BuildConfig.DEBUG && getCustomServerBaseUrl(context).isNotEmpty()
+            if (pubKeyB64.isNotEmpty() && !allowDebugCustomSkip) {
                 val pubBytes = Base64.decode(pubKeyB64, Base64.DEFAULT)
                 val pubKey = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(pubBytes))
                 val sigBytes = Base64.decode(sigB64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)

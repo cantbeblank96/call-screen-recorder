@@ -969,8 +969,9 @@ class ScreenCaptureService : Service() {
         val includeInVideo = AppSettings.getIncludeFloatingInVideo(applicationContext)
         if (!includeInVideo) {
             scope.launch {
+                val shizukuReady = ShizukuManager.isPermissionGranted()
                 var excludedShown = false
-                if (ShizukuManager.isPermissionGranted()) {
+                if (shizukuReady) {
                     try {
                         val svc = ShizukuManager.getOrBindService(applicationContext)
                         if (svc != null) {
@@ -984,15 +985,35 @@ class ScreenCaptureService : Service() {
                     usingPrivilegedOverlay = true
                 } else {
                     usingPrivilegedOverlay = false
-                    showToast("未运行 Shizuku，已自动隐藏悬浮球以免录进视频（可在通知栏暂停/停止）")
+                    // Always fall back to standard floating pill when overlay permission is granted,
+                    // and NEVER falsely claim Shizuku is not running when Shizuku IS active!
+                    if (android.provider.Settings.canDrawOverlays(applicationContext)) {
+                        showNormalFloatingPill(isReplayUncommitted)
+                        if (!shizukuReady) {
+                            showToast("未运行 Shizuku，已改用常规悬浮球显示")
+                        } else {
+                            showToast("当前系统限制隐私悬浮窗，已自动改用常规悬浮球")
+                        }
+                    } else if (!shizukuReady) {
+                        showToast("请开启悬浮窗权限以显示录屏悬浮球（可在通知栏暂停/停止）")
+                    }
                 }
             }
             return
         }
 
         usingPrivilegedOverlay = false
+        showNormalFloatingPill(isReplayUncommitted)
+    }
+
+    private fun showNormalFloatingPill(isReplayUncommitted: Boolean) {
         mainHandler.post {
             try {
+                if (!android.provider.Settings.canDrawOverlays(applicationContext)) {
+                    showToast("请先开启悬浮窗权限，才能在录屏时显示悬浮球")
+                    return@post
+                }
+                floatingOverlay?.hide()
                 val overlay = FloatingControlOverlay(
                     context = applicationContext,
                     onCommitReplayClicked = {
