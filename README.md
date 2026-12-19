@@ -12,6 +12,15 @@
   面向 Android 10+ 的免 Root 通话录屏工具 · 解决微信通话录屏“麦克风被占用” · 支持通话自动录屏与回溯录制（Replay Buffer）
 </p>
 
+<p align="center">
+  <a href="https://afdian.com/a/hsukevin96">
+    <img src="https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%B5%9E%E5%8A%A9%E6%94%AF%E6%8C%81%E4%BD%9C%E8%80%85-946ce6?style=for-the-badge" alt="爱发电赞助支持作者" />
+  </a>
+</p>
+<p align="center">
+  ⚡ 作者爱发电主页（自愿赞助 · 全功能免费开源）：<a href="https://afdian.com/a/hsukevin96">https://afdian.com/a/hsukevin96</a>
+</p>
+
 ---
 
 ## 核心特性

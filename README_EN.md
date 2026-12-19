@@ -12,6 +12,15 @@
   A rootless Android 10+ screen &amp; call recorder that bypasses the "microphone occupied" block during WeChat/VoIP calls, featuring Automatic Call Recording and Replay Buffer.
 </p>
 
+<p align="center">
+  <a href="https://afdian.com/a/hsukevin96">
+    <img src="https://img.shields.io/badge/Afdian-Support%20the%20Author-946ce6?style=for-the-badge" alt="Support on Afdian" />
+  </a>
+</p>
+<p align="center">
+  ⚡ Official Afdian Creator Page (100% Free &amp; Open Source · Voluntary Sponsorship): <a href="https://afdian.com/a/hsukevin96">https://afdian.com/a/hsukevin96</a>
+</p>
+
 ---
 
 ## Key Features
