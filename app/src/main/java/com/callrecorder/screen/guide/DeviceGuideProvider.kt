@@ -136,11 +136,12 @@ object DeviceGuideProvider {
                         title = if (isLegacyMagic) "启动 Shizuku 服务（MagicUI 6.x 专属方式）" else "启动 Shizuku 服务",
                         description = if (isLegacyMagic) {
                             "荣耀 MagicUI 6.x 隐藏了原生无线调试入口，且直接插线启动后拔线容易被系统终止。最省事防掉线方式：\n" +
-                                "• 方式 A（推荐 · 绿色一键包）：让手机与电脑连同一 Wi-Fi，USB 选「仅充电」，解压并双击 Release 里的「Windows一键安装激活包」→ 选 [1] 按提示先拔线再无线启动，拔线后不重启一直有效；\n" +
+                                "• 方式 A（推荐 · 绿色一键包）：让手机与电脑连同一 Wi-Fi，USB 选「仅充电」，解压并双击 Release 里的「一键安装激活包」→ 按提示先拔线再无线启动；\n" +
+                                "• 拔线掉线秒救技巧：只要已用脚本开启过 5555 无线端口，哪怕拔线瞬间 Shizuku 停了，也无需再连电脑！直接打开 Shizuku App，界面会出现内置的「5555 端口启动」选项，在手机上点一下即可一键原地拉起（重启前一直有效）；\n" +
                                 "• 方式 B（免电脑）：用另一台安卓手机装「甲壳虫 ADB 助手」，两机连线 3 秒激活。"
                         } else {
                             "• 若开发人员选项中有【无线调试】：打开无线调试 → 使用配对码配对设备 → 在 Shizuku 通知栏填入 6 位配对码即可免电脑启动；\n" +
-                                "• 若找不到无线调试入口：下载 Release 里的「Windows一键安装激活包」，USB 选「仅充电」并连同一 Wi-Fi，双击按提示脱线启动即可长期稳定运行。"
+                                "• 若找不到无线调试入口：用 Release 里的「一键安装激活包」通过 5555 端口脱线启动；若拔线后停止，直接打开 Shizuku 点击界面里出现的「5555」启动选项即可原地拉起，无需重连电脑（重启前有效）。"
                         },
                         isDone = shizukuStage == ShizukuSetupStage.RUNNING_NOT_AUTHORIZED || shizukuStage == ShizukuSetupStage.READY,
                         badgeText = if (shizukuStage == ShizukuSetupStage.RUNNING_NOT_AUTHORIZED || shizukuStage == ShizukuSetupStage.READY) "运行中" else "未运行",
@@ -176,7 +177,7 @@ object DeviceGuideProvider {
                     GuideStep(
                         number = seq++,
                         title = "启动 Shizuku 服务",
-                        description = "若系统版本有【无线调试】可直接配对激活；若无入口，连接电脑运行一次激活脚本（或双手机用甲壳虫 ADB 激活），开启“仅充电模式 ADB”后拔线即可长期使用。\n" +
+                        description = "若系统版本有【无线调试】可直接配对激活；若无入口，连接电脑运行一次一键激活脚本（开启 5555 端口），拔线后若发现 Shizuku 停止，无需重连电脑——直接打开 Shizuku 点击界面里的「5555」启动选项即可一键原地拉起（手机重启前均有效）。\n" +
                             "注：底层为 Android 10 的早期老机型（如 P20）因系统权限限制不支持方案 B。",
                         isDone = shizukuStage == ShizukuSetupStage.RUNNING_NOT_AUTHORIZED || shizukuStage == ShizukuSetupStage.READY,
                         badgeText = if (shizukuStage == ShizukuSetupStage.RUNNING_NOT_AUTHORIZED || shizukuStage == ShizukuSetupStage.READY) "运行中" else "未运行",
@@ -360,7 +361,7 @@ object DeviceGuideProvider {
         }
 
         val highlightTip = when (brandKey) {
-            "honor", "huawei" -> "核心避坑：务必打开「“仅充电”模式下允许 ADB 调试」并关闭应用启动管理总开关，否则拔线后 Shizuku 会停。"
+            "honor", "huawei" -> "核心避坑：务必打开「“仅充电”模式下允许 ADB 调试」并关闭应用启动管理总开关；若已开 5555 端口后拔线停运，直接在 Shizuku 内点「5555」按钮即可免电脑一键拉起（重启前有效）。"
             "xiaomi" -> "贴心提示：小米国行既可免电脑无线调试用方案 B，也能在系统录音机里开微信录音直接用方案 A。"
             "oppo" -> "核心避坑：ColorOS 务必在开发者选项最底部开启「禁止权限监控」。"
             "vivo" -> "贴心提示：建议在电池管理中将本 App 设为「允许后台高耗电」，保证通话监听不断线。"
