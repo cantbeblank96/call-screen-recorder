@@ -91,14 +91,14 @@ class SettingsFragment : Fragment() {
         val useHevc = AppSettings.getUseHevcEncoder(ctx)
         val quality = AppSettings.getVideoQuality(ctx)
         binding.btnPickQuality.text = if (spaceSaving) {
-            "720P（省空间）"
+            "720P · 省空间"
         } else if (quality == VideoQuality.HD_720P) {
             "720P"
         } else {
             "1080P"
         }
         val fps = AppSettings.getVideoFps(ctx)
-        binding.btnPickFps.text = if (spaceSaving) "15 FPS（省空间）" else "$fps FPS"
+        binding.btnPickFps.text = if (spaceSaving) "15 FPS · 省空间" else "$fps FPS"
         binding.btnPickQuality.isEnabled = !spaceSaving
         binding.btnPickFps.isEnabled = !spaceSaving
         binding.btnPickQuality.alpha = if (spaceSaving) 0.55f else 1.0f
@@ -111,7 +111,7 @@ class SettingsFragment : Fragment() {
             refreshAllUi()
             Toast.makeText(
                 requireContext(),
-                if (checked) "已开启省空间通话模式（720P · 15FPS · 动态低码率）" else "已关闭省空间通话模式，恢复自定义画质",
+                if (checked) "已开启省空间模式" else "已关闭省空间模式",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -128,8 +128,8 @@ class SettingsFragment : Fragment() {
         }
 
         val freeGb = AppSettings.getAvailableStorageBytes() / (1024.0 * 1024.0 * 1024.0)
-        val lowWarn = if (AppSettings.getAvailableStorageBytes() < AppSettings.LOW_STORAGE_THRESHOLD_BYTES) "（空间偏紧，建议开启省空间模式）" else ""
-        binding.tvStorageFreeHint.text = "当前手机剩余可用空间：%.1f GB%s".format(freeGb, lowWarn)
+        val lowWarn = if (AppSettings.getAvailableStorageBytes() < AppSettings.LOW_STORAGE_THRESHOLD_BYTES) " · 空间偏紧" else ""
+        binding.tvStorageFreeHint.text = "手机剩余空间：%.1f GB%s".format(freeGb, lowWarn)
 
         val saveRel = AppSettings.getSaveRelativeDir(ctx)
         binding.tvSaveLocationSummary.text = "/storage/emulated/0/$saveRel"
@@ -243,11 +243,11 @@ class SettingsFragment : Fragment() {
                     MaterialAlertDialogBuilder(requireContext())
                         .setTitle(compat.title)
                         .setMessage(compat.detail)
-                        .setPositiveButton("切回方案 B（推荐）") { _, _ ->
+                        .setPositiveButton("切回 Shizuku 双录") { _, _ ->
                             AppSettings.setRecordMode(requireContext(), RecordMode.PLAN_B_SHIZUKU_REALTIME)
                             binding.settingsModeGroup.check(R.id.btnSettingsModeB)
                         }
-                        .setNegativeButton("仍保持方案 A", null)
+                        .setNegativeButton("继续使用", null)
                         .show()
                 }
             }
@@ -342,7 +342,7 @@ class SettingsFragment : Fragment() {
 
     private fun showLanguagePicker() {
         val ctx = requireContext()
-        val labels = arrayOf("简体中文（默认）", "繁體中文", "English")
+        val labels = arrayOf("简体中文", "繁體中文", "English")
         val tags = arrayOf(LanguageManager.LANG_ZH_CN, LanguageManager.LANG_ZH_TW, LanguageManager.LANG_EN)
         val cur = tags.indexOf(LanguageManager.getSavedLanguage(ctx)).coerceAtLeast(0)
 
@@ -362,10 +362,10 @@ class SettingsFragment : Fragment() {
     private fun showSaveLocationPicker() {
         val ctx = requireContext()
         val presets = arrayOf(
-            "Movies/CallScreenRecorder（默认推荐）",
-            "DCIM/CallScreenRecorder（相册可见）",
-            "Movies/WeChatScreenRecords（微信录屏专夹）",
-            "自定义目录名称…"
+            "Movies/CallScreenRecorder · 默认",
+            "DCIM/CallScreenRecorder · 相册",
+            "Movies/WeChatScreenRecords",
+            "自定义目录…"
         )
         val presetValues = arrayOf(
             "Movies/CallScreenRecorder",
@@ -425,17 +425,16 @@ class SettingsFragment : Fragment() {
                 }
                 val totalMb = candidates.sumOf { it.sizeBytes } / (1024.0 * 1024.0)
                 MaterialAlertDialogBuilder(requireContext())
-                    .setTitle("📦 是否一键迁移历史视频？")
+                    .setTitle("迁移历史视频？")
                     .setMessage(
-                        "视频保存位置已修改为：\n/storage/emulated/0/$newDir\n\n" +
-                            "检测到原目录中还有 ${candidates.size} 个历史录像（共 %.1f MB）。\n\n".format(totalMb) +
-                            "是否将这些历史视频一键迁移到新目录？（完整保留录像组树状关系与自定义标签）"
+                        "保存位置已改为：\n/storage/emulated/0/$newDir\n\n" +
+                            "原目录还有 ${candidates.size} 个历史视频（%.1f MB），是否一键迁移？".format(totalMb)
                     )
-                    .setPositiveButton("一键迁移全部 (${candidates.size} 个)") { _, _ ->
+                    .setPositiveButton("一键迁移 (${candidates.size})") { _, _ ->
                         runHistoricalVideoMigration(candidates, newDir)
                     }
-                    .setNegativeButton("暂不迁移（仅新录像生效）") { _, _ ->
-                        Toast.makeText(requireContext(), "已修改保存位置（历史视频仍留在原目录，录像库均可正常查看）", Toast.LENGTH_SHORT).show()
+                    .setNegativeButton("暂不迁移") { _, _ ->
+                        Toast.makeText(requireContext(), "已修改保存位置", Toast.LENGTH_SHORT).show()
                     }
                     .show()
             }

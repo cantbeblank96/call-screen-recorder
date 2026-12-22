@@ -77,13 +77,13 @@ object VideoTrimDialog {
         }
         val rbLossless = RadioButton(context).apply {
             id = android.view.View.generateViewId()
-            text = "⚡ 极速无损剪辑（秒级完成 · 保持原画质）"
+            text = "⚡ 极速无损 · 保持原画质"
             textSize = 13f
             isChecked = true
         }
         val rbAccurate = RadioButton(context).apply {
             id = android.view.View.generateViewId()
-            text = "🎯 精确到帧剪辑（重编码 · 精准起止时间点）"
+            text = "🎯 精确裁剪 · 精确到帧"
             textSize = 13f
         }
         radioGroup.addView(rbLossless)
@@ -91,7 +91,7 @@ object VideoTrimDialog {
         root.addView(radioGroup)
 
         val cbDeleteOrig = CheckBox(context).apply {
-            text = "剪辑完成后删除原视频（原节点将保留为树中空节点）"
+            text = "完成后删除原视频"
             textSize = 12.5f
             isChecked = false
         }
@@ -109,7 +109,7 @@ object VideoTrimDialog {
 
         fun updateRangeLabel() {
             val span = (endMs - startMs).coerceAtLeast(0L)
-            tvRange.text = "保留区间：${fmtMs(startMs)} → ${fmtMs(endMs)}（剪出时长 ${fmtMs(span)}）"
+            tvRange.text = "${fmtMs(startMs)} → ${fmtMs(endMs)} · 时长 ${fmtMs(span)}"
         }
 
         fun loadFrameAt(timeMs: Long) {
@@ -133,9 +133,9 @@ object VideoTrimDialog {
         }
 
         val dialog = MaterialAlertDialogBuilder(context)
-            .setTitle("✂️ 剪辑视频：${node.displayName}")
+            .setTitle("✂️ 剪辑")
             .setView(root)
-            .setPositiveButton("提交后台剪辑") { _, _ ->
+            .setPositiveButton("开始剪辑") { _, _ ->
                 if (endMs - startMs < 1000L) {
                     Toast.makeText(context, "剪辑时长请至少保留 1 秒", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton

@@ -82,7 +82,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
-                        android:text="① 一键安装 Shizuku"
+                        android:text="@string/record_banner_step1_btn"
                         android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -209,7 +209,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:layout_marginTop="10dp"
-                    android:text="锁定保存（含前 10 分钟并继续录制）"
+                    android:text="@string/record_commit_replay_btn"
                     android:textSize="14sp"
                     android:visibility="gone"
                     app:cornerRadius="24dp" />
@@ -360,7 +360,7 @@
                         android:id="@+id/tvReplayWindowLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="回溯缓存时长：最近 10 分钟（设置页可微调 1~30 分钟）"
+                        android:text="@string/record_replay_window_label"
                         android:textSize="12sp" />
 
                     <com.google.android.material.chip.ChipGroup
@@ -443,7 +443,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:alpha="0.72"
-                    android:text="✨ 关闭时：录屏期间你仍能在屏幕上看到并操作悬浮球，但成片视频中完全隐藏（基于 Shizuku 底层防入画，零黑块）"
+                    android:text="@string/record_floating_hint_excluded"
                     android:textSize="11.5sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

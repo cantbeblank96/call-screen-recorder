@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
 
-set "VERSION=v1.4.0"
+set "VERSION=v1.5.0"
 set "REL_APK=%ROOT%\release\CallScreenRecorder-%VERSION%-release.apk"
 set "SHIZUKU_APK=%ROOT%\app\src\main\assets\shizuku.apk"
 set "PT_DIR=%ROOT%\.toolchain\android-sdk\platform-tools"

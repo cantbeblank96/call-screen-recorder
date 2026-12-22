@@ -115,11 +115,11 @@ class MeFragment : Fragment() {
             binding.cardMeDevices.visibility = View.VISIBLE
 
             binding.tvMeNickname.text = "${acct.nickname} (@${acct.username})"
-            binding.tvMeHonorTag.text = "${localizedLevelTitle(acct.celebrationLevel)} · 累计 ${SponsorManager.formatYuan(acct.totalAmountFen)} · 永久名额 ${acct.lifetimeSlotsTotal} 台 · 勋章 $unlockedBadges/${SponsorManager.MILESTONE_BADGES.size}"
+            binding.tvMeHonorTag.text = "${localizedLevelTitle(acct.celebrationLevel)} · ${SponsorManager.formatYuan(acct.totalAmountFen)} · 永久 ${acct.lifetimeSlotsTotal} 台"
             binding.tvMeAccountMeta.text = if (acct.email.isNotBlank()) {
-                "UID #${acct.userId} · 找回邮箱：${acct.email}"
+                "UID #${acct.userId} · ${acct.email}"
             } else {
-                "UID #${acct.userId} · 未绑定找回邮箱（可点下方选填）"
+                "UID #${acct.userId} · 未绑定邮箱"
             }
 
             renderDeviceCard(acct)
@@ -128,9 +128,9 @@ class MeFragment : Fragment() {
             binding.layoutMeLoggedInBtns.visibility = View.GONE
             binding.cardMeDevices.visibility = View.GONE
 
-            binding.tvMeNickname.text = "未登录（注册即送 30 天免打扰）"
-            binding.tvMeHonorTag.text = "免手机号 · 免短信 · 跨手机同步累计金额与永久名额"
-            binding.tvMeAccountMeta.text = "不登录也可 100% 免费使用全部录屏与录像库功能"
+            binding.tvMeNickname.text = "未登录"
+            binding.tvMeHonorTag.text = "注册即送 30 天免打扰 · 跨手机同步权益"
+            binding.tvMeAccountMeta.text = "不登录也可免费使用全部功能"
         }
 
         val savedAccounts = SponsorManager.getSavedAccounts(ctx)
@@ -156,7 +156,7 @@ class MeFragment : Fragment() {
                     else -> getString(R.string.me_server_not_configured)
                 }
             } else {
-                "云端服务已就绪（自动容灾连接）"
+                "云端服务已连接"
             }
             getString(R.string.me_sponsor_free_status, viewed, SponsorConfig.DEFAULT_MONTHLY_CAP, serverHint)
         }
@@ -170,7 +170,7 @@ class MeFragment : Fragment() {
         } else {
             getString(R.string.me_feedback_btn)
         }
-        binding.tvMeAboutCollapsedSummary.text = "v$verName · 100% 免费开源 · 查看设备信息与专属向导"
+        binding.tvMeAboutCollapsedSummary.text = "v$verName · 免费开源 · 设备与向导"
         binding.tvMeDeviceInfo.text = buildString {
             append("${getString(R.string.app_name)} v$verName\n")
             append("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
@@ -192,19 +192,19 @@ class MeFragment : Fragment() {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val timedDesc = if (acct.tempExpiresAtSec > nowSec) {
             val remainDays = ((acct.tempExpiresAtSec - nowSec) / 86400L).coerceAtLeast(1L)
-            "限时免打扰：有效至 ${fmt.format(Date(acct.tempExpiresAtSec * 1000L))}（剩 $remainDays 天，${if (acct.timedSlotAvailable) "空闲可迁入" else "已在某台手机生效"}）"
+            "限时：至 ${fmt.format(Date(acct.tempExpiresAtSec * 1000L))} · 剩 $remainDays 天"
         } else {
-            "限时免打扰：无"
+            "限时：无"
         }
         val curSlotLabel = when (acct.currentDeviceSlot) {
-            "LIFETIME" -> "✅ 本机已激活【永久免打扰】"
-            "TIMED" -> "⏳ 本机已激活【限时免打扰】"
-            else -> "⚪ 本机暂未分配免打扰名额"
+            "LIFETIME" -> "✅ 本机：永久免打扰"
+            "TIMED" -> "⏳ 本机：限时免打扰"
+            else -> "⚪ 本机：未分配名额"
         }
 
         binding.tvMeSlotSummary.text = buildString {
             append("$curSlotLabel\n")
-            append("永久名额：已用 ${acct.lifetimeSlotsUsed} / 总计 ${acct.lifetimeSlotsTotal} 台（空闲 ${acct.lifetimeSlotsAvailable} 台）\n")
+            append("永久名额：${acct.lifetimeSlotsUsed} / ${acct.lifetimeSlotsTotal} 台 · 空闲 ${acct.lifetimeSlotsAvailable} 台\n")
             append(timedDesc)
         }
 
@@ -216,9 +216,9 @@ class MeFragment : Fragment() {
         binding.btnMeClaimSlot.visibility = if (canClaim) View.VISIBLE else View.GONE
         if (canClaim) {
             binding.btnMeClaimSlot.text = if (acct.lifetimeSlotsAvailable > 0) {
-                "✨ 迁入永久名额到本机"
+                "✨ 迁入永久名额"
             } else {
-                "✨ 迁入限时权益到本机"
+                "✨ 迁入限时权益"
             }
         }
 
@@ -281,9 +281,9 @@ class MeFragment : Fragment() {
 
         binding.btnMeLogout.setOnClickListener {
             MaterialAlertDialogBuilder(requireContext())
-                .setTitle("退出当前账号？")
-                .setMessage("退出后本机将清除登录态（如需把权益迁给新手机，请先点「迁出本机权益」再退出）。")
-                .setPositiveButton("退出登录") { _, _ ->
+                .setTitle("退出登录？")
+                .setMessage("如需将权益迁给新手机，请先点「迁出本机」再退出。")
+                .setPositiveButton("退出") { _, _ ->
                     SponsorManager.logout(requireContext())
                     refreshUi()
                 }
@@ -310,9 +310,9 @@ class MeFragment : Fragment() {
 
         binding.btnMeReleaseSlot.setOnClickListener {
             MaterialAlertDialogBuilder(requireContext())
-                .setTitle("确认迁出本机免打扰权益？")
-                .setMessage("点击确认后，本机将立刻联网释放当前免打扰名额并清除本机凭证；随后你可以在另一台手机登录同一账号并一键「迁入到本机」（剩余有效期完整保留）。")
-                .setPositiveButton("确认迁出") { _, _ ->
+                .setTitle("迁出本机权益？")
+                .setMessage("释放本机免打扰名额后，可在新手机登录同一账号点「迁入本机」，剩余有效期完整保留。")
+                .setPositiveButton("迁出") { _, _ ->
                     viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
                         val res = SponsorManager.releaseCurrentDeviceSlot(requireContext().applicationContext)
                         withContext(Dispatchers.Main) {
@@ -429,21 +429,21 @@ class MeFragment : Fragment() {
             setPadding(pad, pad / 2, pad, 0)
         }
         val etUser = EditText(ctx).apply {
-            hint = "用户名（3~24 位，如 kevin96）"
+            hint = "用户名 · 3~24 位"
             isSingleLine = true
         }
         val etPass = EditText(ctx).apply {
-            hint = "密码（至少 6 位）"
+            hint = "密码 · 至少 6 位"
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val etEmail = EditText(ctx).apply {
-            hint = "找回账号密码的邮箱（选填）"
+            hint = "找回邮箱 · 选填"
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         }
         val cbRemember = CheckBox(ctx).apply {
-            text = "记住账号和密码（加密存储，支持一键切换）"
+            text = "记住账号和密码"
             textSize = 12.5f
             isChecked = SponsorManager.getRememberPasswordDefault(ctx)
         }
@@ -453,10 +453,10 @@ class MeFragment : Fragment() {
         layout.addView(cbRemember)
 
         MaterialAlertDialogBuilder(ctx)
-            .setTitle("🎁 注册账号（即送 30 天免打扰）")
-            .setMessage("无需手机号与短信验证码！注册后本机立即获赠 30 天免打扰，且支持跨手机迁移赞助权益。")
+            .setTitle("注册账号")
+            .setMessage("免手机号注册，首台设备立送 30 天免打扰。")
             .setView(layout)
-            .setPositiveButton("立即注册") { _, _ ->
+            .setPositiveButton("注册") { _, _ ->
                 val u = etUser.text.toString().trim()
                 val p = etPass.text.toString()
                 val em = etEmail.text.toString().trim().ifEmpty { null }
@@ -510,14 +510,14 @@ class MeFragment : Fragment() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val cbRemember = CheckBox(ctx).apply {
-            text = "记住账号和密码（加密存储，支持一键切换）"
+            text = "记住账号和密码"
             textSize = 12.5f
             isChecked = SponsorManager.getRememberPasswordDefault(ctx)
         }
 
         if (saved.isNotEmpty()) {
             val lbl = TextView(ctx).apply {
-                text = "已保存账号（点选自动填充）："
+                text = "已保存账号："
                 textSize = 11.5f
                 alpha = 0.72f
             }
@@ -631,18 +631,18 @@ class MeFragment : Fragment() {
         }.toTypedArray()
 
         MaterialAlertDialogBuilder(ctx)
-            .setTitle("⚡ 快速切换账号")
+            .setTitle("切换账号")
             .setItems(labels) { _, which ->
                 val picked: SavedAccount = saved[which]
                 if (currentUser != null && picked.username.equals(currentUser, ignoreCase = true)) {
                     Toast.makeText(ctx, "当前已是该账号", Toast.LENGTH_SHORT).show()
                     return@setItems
                 }
-                Toast.makeText(ctx, "正在切换至 @${picked.username}...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "正在切换至 @${picked.username}…", Toast.LENGTH_SHORT).show()
                 performLogin(picked.username, picked.password, remember = true, switchToast = true)
             }
-            .setPositiveButton("➕ 登录其他账号") { _, _ -> showLoginDialog(prefillLast = false) }
-            .setNeutralButton("🗑️ 管理已保存") { _, _ -> showManageSavedAccountsDialog() }
+            .setPositiveButton("登录其他") { _, _ -> showLoginDialog(prefillLast = false) }
+            .setNeutralButton("管理") { _, _ -> showManageSavedAccountsDialog() }
             .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
     }
@@ -656,7 +656,7 @@ class MeFragment : Fragment() {
         }
         val labels = saved.map { "🗑️ 移除 @${it.username}${if (it.nickname.isNotBlank()) "（${it.nickname}）" else ""}" }.toTypedArray()
         MaterialAlertDialogBuilder(ctx)
-            .setTitle("管理已保存账号（点选移除本地密码）")
+            .setTitle("移除已保存账号")
             .setItems(labels) { _, which ->
                 val target = saved[which]
                 SponsorManager.removeSavedAccount(ctx, target.username)
@@ -670,12 +670,12 @@ class MeFragment : Fragment() {
     private fun showEditEmailDialog() {
         val ctx = requireContext()
         val input = EditText(ctx).apply {
-            hint = "例如 name@example.com（留空可清除）"
+            hint = "name@example.com"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             setText(SponsorManager.getCachedAccount(ctx)?.email ?: "")
         }
         MaterialAlertDialogBuilder(ctx)
-            .setTitle("设置找回账号密码邮箱（选填）")
+            .setTitle("找回邮箱")
             .setView(input)
             .setPositiveButton(getString(R.string.common_save)) { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {

@@ -105,7 +105,7 @@
                                     android:id="@+id/tvCumulativeTotal"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="已累计赞助 ¥0"
+                                    android:text="累计赞助 ¥0"
                                     android:textSize="20sp"
                                     android:textStyle="bold" />
 
@@ -115,7 +115,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="4dp"
                                     android:alpha="0.82"
-                                    android:text="累计满 ¥10 自动升级永久免打扰；之后每翻一倍解锁更华丽庆祝动画！"
+                                    android:text="满 ¥10 永久免打扰，翻倍解锁更高阶特效"
                                     android:textSize="12.5sp" />
                             </LinearLayout>
 
@@ -175,7 +175,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
                             android:alpha="0.78"
-                            android:text="距离「永久免打扰（¥10）」还差 ¥10（例：3 个面包 + 1 颗糖 = ¥10 自动永久）"
+                            android:text="距离永久免打扰还差 ¥10"
                             android:textSize="12sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -468,7 +468,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:alpha="0.75"
-                                android:text="已解锁 0 / 6"
+                                android:text="0 / 6"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
@@ -526,7 +526,7 @@
                                 android:paddingTop="3dp"
                                 android:paddingEnd="8dp"
                                 android:paddingBottom="3dp"
-                                android:text="已有 0 人赞助"
+                                android:text="0 人赞助"
                                 android:textColor="#047857"
                                 android:textSize="11.5sp"
                                 android:textStyle="bold" />
@@ -538,7 +538,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:alpha="0.75"
-                            android:text="正在加载实时榜单…"
+                            android:text="加载中…"
                             android:textSize="12.5sp" />
 
                         <LinearLayout

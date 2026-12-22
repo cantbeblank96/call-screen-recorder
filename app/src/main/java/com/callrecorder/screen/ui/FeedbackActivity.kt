@@ -205,7 +205,7 @@ class FeedbackActivity : AppCompatActivity() {
             setPadding(dp(14), dp(11), dp(14), dp(11))
         }
         vipCol.addView(TextView(this).apply {
-            text = "⭐ 赞助者专属优先处理通道"
+            text = "⭐ 赞助者优先通道"
             textSize = 13.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(col(R.color.csr_warn_title))
@@ -229,13 +229,13 @@ class FeedbackActivity : AppCompatActivity() {
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         statusCol.addView(TextView(this).apply {
-            text = "📊 云端反馈状态与提交规则"
+            text = "提交规则"
             textSize = 14f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(col(R.color.csr_text_primary))
         })
         tvQuotaSummary = TextView(this).apply {
-            text = "正在获取云端配额与积压状态..."
+            text = "加载中…"
             textSize = 12.5f
             setTextColor(col(R.color.csr_text_secondary))
             setPadding(0, dp(6), 0, 0)
@@ -257,7 +257,7 @@ class FeedbackActivity : AppCompatActivity() {
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         warnCol.addView(TextView(this).apply {
-            text = "⏳ 暂缓提交至云端 · 推荐先存为本地草稿"
+            text = "⏳ 暂缓提交 · 请先存草稿"
             textSize = 13.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(col(R.color.csr_warn_title))
@@ -280,7 +280,7 @@ class FeedbackActivity : AppCompatActivity() {
         }
 
         formCol.addView(TextView(this).apply {
-            text = "✍️ 撰写反馈与建议"
+            text = "撰写反馈"
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(col(R.color.csr_text_primary))
@@ -308,7 +308,7 @@ class FeedbackActivity : AppCompatActivity() {
 
         // Content EditText
         etContent = EditText(this).apply {
-            hint = "请清晰描述您遇到的问题、机型/复现步骤，或希望新增的功能建议（10 ~ 500 字）..."
+            hint = "请描述遇到的问题、机型或功能建议（10~500 字）"
             textSize = 13.5f
             setTextColor(col(R.color.csr_text_primary))
             setHintTextColor(col(R.color.csr_hint_text))
@@ -333,7 +333,7 @@ class FeedbackActivity : AppCompatActivity() {
         formCol.addView(etContent, marginTopParams(10))
 
         tvCharCounter = TextView(this).apply {
-            text = "0 / 500 字（至少 10 字）"
+            text = "0 / 500"
             textSize = 11.5f
             gravity = Gravity.END
             setTextColor(col(R.color.csr_text_muted))
@@ -346,14 +346,14 @@ class FeedbackActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         tvImageCounter = TextView(this).apply {
-            text = "🖼️ 附带截图（0 / 3 张，选填）"
+            text = "截图 (0/3)"
             textSize = 13f
             setTextColor(col(R.color.csr_text_secondary))
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         btnAddImages = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "+ 选择图片"
+            text = "+ 添加"
             textSize = 12f
             insetTop = 0
             insetBottom = 0
@@ -381,7 +381,7 @@ class FeedbackActivity : AppCompatActivity() {
 
         // Optional Contact Input
         etContact = EditText(this).apply {
-            hint = "选填：联系方式（邮箱 / GitHub / 微信号，仅用于回复定位，最多 80 字）"
+            hint = "联系方式 · 选填"
             textSize = 12.5f
             setTextColor(col(R.color.csr_text_primary))
             setHintTextColor(col(R.color.csr_hint_text))
@@ -401,7 +401,7 @@ class FeedbackActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
         }
         btnSaveDraft = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "💾 存为草稿"
+            text = "存草稿"
             textSize = 12f
             maxLines = 1
             isSingleLine = true
@@ -412,7 +412,7 @@ class FeedbackActivity : AppCompatActivity() {
             setOnClickListener { saveCurrentFormAsDraft(blockReason = if (!quotaState.canSubmitNow) quotaState.blockReason else "") }
         }
         btnSubmitCloud = MaterialButton(this).apply {
-            text = "📤 提交到云端"
+            text = "提交"
             textSize = 12.5f
             maxLines = 1
             isSingleLine = true
@@ -431,7 +431,7 @@ class FeedbackActivity : AppCompatActivity() {
 
         // 4. Local Drafts Section
         tvDraftsHeader = TextView(this).apply {
-            text = "📦 本地暂存草稿（0）"
+            text = "本地草稿 (0)"
             textSize = 14.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(col(R.color.csr_text_primary))
@@ -445,7 +445,7 @@ class FeedbackActivity : AppCompatActivity() {
 
         // 5. Cloud Feedback History Section
         tvHistoryHeader = TextView(this).apply {
-            text = "☁️ 我的云端反馈记录（0）"
+            text = "我的反馈 (0)"
             textSize = 14.5f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(col(R.color.csr_text_primary))
@@ -511,9 +511,9 @@ class FeedbackActivity : AppCompatActivity() {
         val minL = quotaState.minTextLength
         val maxL = quotaState.maxTextLength
         tvCharCounter.text = when {
-            len == 0 -> "0 / $maxL 字（至少 $minL 字）"
-            len < minL -> "$len / $maxL 字（还差 ${minL - len} 字）"
-            else -> "$len / $maxL 字 ✓"
+            len == 0 -> "0 / $maxL"
+            len < minL -> "$len / $maxL · 至少 $minL 字"
+            else -> "$len / $maxL ✓"
         }
         tvCharCounter.setTextColor(
             when {
@@ -526,7 +526,7 @@ class FeedbackActivity : AppCompatActivity() {
 
     private fun renderImagePreviews() {
         val maxImgs = quotaState.maxImages.coerceAtLeast(1)
-        tvImageCounter.text = "🖼️ 附带截图（${attachedImagePaths.size} / $maxImgs 张，选填）"
+        tvImageCounter.text = "截图 (${attachedImagePaths.size}/$maxImgs)"
         btnAddImages.isEnabled = attachedImagePaths.size < maxImgs
         imagePreviewRow.removeAllViews()
         if (attachedImagePaths.isEmpty()) {
@@ -619,23 +619,18 @@ class FeedbackActivity : AppCompatActivity() {
         if (effectiveSponsor) {
             cardSponsorPriority.visibility = View.VISIBLE
             tvSponsorPriorityBody.text =
-                "感谢您的支持（累计赞助 ${SponsorManager.formatYuan(effectiveFen)}）！您提交的所有反馈将在服务端自动置顶，享有优先排查与修复排期。"
+                "感谢支持（累计 ${SponsorManager.formatYuan(effectiveFen)}），您的反馈将优先处理。"
         } else {
             cardSponsorPriority.visibility = View.GONE
         }
 
         if (q.offline) {
-            tvQuotaSummary.text = "当前离线或云端暂不可达 · 字数限制 ${q.minTextLength}~${q.maxTextLength} 字 · 最多 ${q.maxImages} 张图片\n⭐ 赞助支持过的用户提交的反馈将优先处理；您可先保存至本地草稿，联网后一键提交。"
+            tvQuotaSummary.text = "离线模式 · 可先存为本地草稿，联网后提交。"
         } else {
-            val statusWord = if (q.canSubmitNow) "✅ 云端通道畅通，可直接提交" else "⏳ 当前暂缓提交（建议先存本地草稿）"
             tvQuotaSummary.text = buildString {
-                append("$statusWord\n")
-                append("本周配额：${q.weeklyUsed} / ${q.weeklyLimit} 次  ·  ")
-                append("我的未解决：${q.userOpenCount} / ${q.userOpenLimit} 条\n")
-                append("全服待处理：${q.globalOpenCount} / ${q.globalOpenLimit} 条  ·  ")
-                append("字数 ${q.minTextLength}~${q.maxTextLength} 字 · 图片 ≤${q.maxImages} 张")
+                append("本周 ${q.weeklyUsed}/${q.weeklyLimit} 次 · 待处理 ${q.userOpenCount}/${q.userOpenLimit} 条 · 全服 ${q.globalOpenCount}/${q.globalOpenLimit}")
                 if (!effectiveSponsor) {
-                    append("\n⭐ 优先机制：赞助支持过的用户提交的反馈将优先排期处理，普通用户反馈也会认真跟进。")
+                    append("\n赞助用户的反馈将优先处理")
                 }
             }
         }
@@ -643,10 +638,10 @@ class FeedbackActivity : AppCompatActivity() {
         if (!q.canSubmitNow && q.blockMessage.isNotBlank()) {
             cardBlockWarning.visibility = View.VISIBLE
             tvBlockWarningBody.text = q.blockMessage
-            btnSubmitCloud.text = if (q.offline) "📤 尝试连接提交" else "⏳ 检查并提交"
+            btnSubmitCloud.text = if (q.offline) "重试提交" else "检查并提交"
         } else {
             cardBlockWarning.visibility = View.GONE
-            btnSubmitCloud.text = "📤 提交到云端"
+            btnSubmitCloud.text = "提交"
         }
     }
 
@@ -751,7 +746,7 @@ class FeedbackActivity : AppCompatActivity() {
             setPadding(dp(20), dp(12), dp(20), dp(4))
         }
         container.addView(TextView(this).apply {
-            text = "为了方便开发者在相同机型与系统版本上精准复现和测试您遇到的问题，您可以选择是否将以下本机系统环境信息随本次反馈一并上传（绝不包含手机号、IMEI、通讯录或任何个人隐私数据）："
+            text = "附带以下系统信息可方便开发者复现问题，不包含任何个人隐私："
             textSize = 12.5f
             setTextColor(0xFF334155.toInt())
             setLineSpacing(dp(2).toFloat(), 1f)
@@ -793,9 +788,9 @@ class FeedbackActivity : AppCompatActivity() {
         container.addView(scrollBox)
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("📱 是否一并附带本机系统信息？")
+            .setTitle("附带本机系统信息？")
             .setView(container)
-            .setPositiveButton("✅ 附带以上信息并提交") { _, _ ->
+            .setPositiveButton("附带并提交") { _, _ ->
                 executeCloudSubmit(
                     category = category,
                     content = content,
@@ -807,7 +802,7 @@ class FeedbackActivity : AppCompatActivity() {
                     systemInfoMap = sysInfo
                 )
             }
-            .setNeutralButton("🔒 不附带，仅提交反馈") { _, _ ->
+            .setNeutralButton("仅提交反馈") { _, _ ->
                 executeCloudSubmit(
                     category = category,
                     content = content,
@@ -924,11 +919,11 @@ class FeedbackActivity : AppCompatActivity() {
 
     private fun renderLocalDrafts() {
         val drafts = FeedbackStore.getDrafts(applicationContext)
-        tvDraftsHeader.text = "📦 本地暂存草稿（${drafts.size}）"
+        tvDraftsHeader.text = "本地草稿 (${drafts.size})"
         draftsContainer.removeAllViews()
         if (drafts.isEmpty()) {
             draftsContainer.addView(TextView(this).apply {
-                text = "暂无本地草稿。当服务器积压较多、您还有未解决反馈或当前离线时，可随时将内容与图片暂存在此处。"
+                text = "暂无草稿"
                 textSize = 12f
                 setTextColor(0xFF64748B.toInt())
                 setPadding(dp(4), dp(2), dp(4), dp(4))
@@ -976,7 +971,7 @@ class FeedbackActivity : AppCompatActivity() {
 
             val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val btnSendNow = MaterialButton(this).apply {
-                text = "📤 立即提交"
+                text = "提交"
                 textSize = 11.5f
                 maxLines = 1
                 isSingleLine = true
@@ -1006,7 +1001,7 @@ class FeedbackActivity : AppCompatActivity() {
                 }
             }
             val btnEdit = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                text = "✏️ 编辑"
+                text = "编辑"
                 textSize = 11.5f
                 maxLines = 1
                 isSingleLine = true
@@ -1019,7 +1014,7 @@ class FeedbackActivity : AppCompatActivity() {
                 setOnClickListener { loadDraftIntoForm(d) }
             }
             val btnDel = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                text = "🗑️ 删除"
+                text = "删除"
                 textSize = 11.5f
                 maxLines = 1
                 isSingleLine = true
@@ -1069,11 +1064,11 @@ class FeedbackActivity : AppCompatActivity() {
 
     private fun renderCloudHistory() {
         val list = quotaState.myFeedbacks
-        tvHistoryHeader.text = "☁️ 我的云端反馈记录（${list.size}）"
+        tvHistoryHeader.text = "我的反馈 (${list.size})"
         historyContainer.removeAllViews()
         if (list.isEmpty()) {
             historyContainer.addView(TextView(this).apply {
-                text = if (quotaState.offline) "离线模式下暂未加载云端历史记录。" else "您还没有向云端提交过反馈。欢迎随时提出宝贵建议！"
+                text = if (quotaState.offline) "离线模式暂不可查看" else "暂无提交记录"
                 textSize = 12f
                 setTextColor(0xFF64748B.toInt())
                 setPadding(dp(4), dp(2), dp(4), dp(4))

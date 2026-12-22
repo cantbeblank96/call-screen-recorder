@@ -189,9 +189,9 @@ class VideoLibraryAdapter(
             if (isMultiNodeGroup) {
                 val ops = group.flatNodes.drop(1).map { it.opType.badgeLabel }.distinct().joinToString("/")
                 val badgeText = when {
-                    root.isEmptyNode && group.totalNodeCount == 1 -> "⬜ 空节点（原文件已删除，无子节点 · 可彻底删除）"
-                    root.isEmptyNode -> "🌳 共 ${group.totalNodeCount} 个节点 · 根文件已删（含 $ops）"
-                    else -> "🌳 录像组 · 共 ${group.totalNodeCount} 个节点（含 $ops）"
+                    root.isEmptyNode && group.totalNodeCount == 1 -> "⬜ 空节点 · 可移除"
+                    root.isEmptyNode -> "🌳 ${group.totalNodeCount} 个版本 · 原片已删"
+                    else -> "🌳 ${group.totalNodeCount} 个版本 · $ops"
                 }
                 b.tvGroupBadge.text = badgeText
                 b.tvGroupBadge.setTextColor(if (root.isEmptyNode) Color.parseColor("#B45309") else Color.parseColor("#2563EB"))
@@ -264,9 +264,9 @@ class VideoLibraryAdapter(
             } else if (isExpanded) {
                 b.layoutCardActions.visibility = View.GONE
                 b.layoutGroupTreePanel.visibility = View.VISIBLE
-                b.tvTreePanelTitle.text = "共 ${group.totalNodeCount} 节点 · ${group.maxDepth + 1} 层"
+                b.tvTreePanelTitle.text = "${group.totalNodeCount} 个版本 · ${group.maxDepth + 1} 层"
                 b.btnOpenTreeCanvas.setOnClickListener { onOpenTreeCanvas(group) }
-                b.btnToggleTreeListMode.text = if (showTreeStructure) "🌳 树状视图" else "📋 列表视图"
+                b.btnToggleTreeListMode.text = if (showTreeStructure) "🌳 树状" else "📋 列表"
                 b.btnToggleTreeListMode.setOnClickListener {
                     showTreeStructure = !showTreeStructure
                     notifyDataSetChanged()
@@ -345,9 +345,9 @@ class VideoLibraryAdapter(
 
                 val subText = if (node.isEmptyNode) {
                     if (entry.childCount > 0) {
-                        "原文件已删除 · 下含 ${entry.childCount} 个子节点（不可彻底删除）"
+                        "原文件已删 · ${entry.childCount} 个子版本"
                     } else {
-                        "原文件已删除 · 无子节点（可彻底删除此空节点）"
+                        "原文件已删 · 可移除"
                     }
                 } else {
                     val mb = node.sizeBytes / (1024.0 * 1024.0)
@@ -369,7 +369,7 @@ class VideoLibraryAdapter(
                 if (node.isEmptyNode) {
                     if (entry.childCount == 0) {
                         val btnPurge = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                            text = "删除空节点"
+                            text = "移除"
                             textSize = 10.5f
                             setTextColor(Color.parseColor("#DC2626"))
                             minWidth = 0

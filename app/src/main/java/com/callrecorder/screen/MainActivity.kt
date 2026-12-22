@@ -167,16 +167,12 @@ class MainActivity : AppCompatActivity() {
         if (AppSettings.hasShownFirstInstallDemoPrompt(this)) return false
         AppSettings.markFirstInstallDemoPromptShown(this)
         MaterialAlertDialogBuilder(this)
-            .setTitle("🎓 欢迎使用通话录屏助手")
-            .setMessage(
-                "首次打开，是否先进入「演示模式」花 1 分钟快速上手？\n\n" +
-                    "演示模式提供安全可交互的模拟演练（体验回溯录制、悬浮球防入画、树状录像组、全屏看树画板与后台压缩打码），不会改动手机真实文件。\n\n" +
-                    "后续随时可在「我的 → 演示模式与新手教程」重新进入。"
-            )
-            .setPositiveButton("进入演示模式学习") { _, _ ->
+            .setTitle("欢迎使用通话录屏助手")
+            .setMessage("首次使用，是否进入「演示模式」快速了解回溯录制与录像库功能？\n\n后续可随时在「我的 → 演示模式」重新查看。")
+            .setPositiveButton("进入演示") { _, _ ->
                 startActivity(com.callrecorder.screen.ui.DemoTutorialActivity.createIntent(this))
             }
-            .setNegativeButton("直接开始使用") { _, _ ->
+            .setNegativeButton("开始使用") { _, _ ->
                 checkLowStorageAndPrompt(forceShow = false)
             }
             .show()
@@ -195,31 +191,31 @@ class MainActivity : AppCompatActivity() {
         val availGb = availBytes / (1024.0 * 1024.0 * 1024.0)
         val alreadyCompact = AppSettings.isSpaceSavingCallMode(this)
         val advice = if (alreadyCompact) {
-            "你已开启「省空间通话模式」，但当前剩余存储仍仅剩 %.1f GB（不足 10 GB）。\n\n建议前往录像库对已有大文件进行一键压缩瘦身或清理，避免长时间通话录屏中断。".format(availGb)
+            "手机剩余空间 %.1f GB，建议前往录像库压缩或清理旧视频。".format(availGb)
         } else {
-            "检测到手机剩余可用空间仅剩 %.1f GB（不足 10 GB）。\n\n常规高码率录屏 15 分钟约占 0.5 GB，建议：\n• 开启「省空间通话模式」（体积缩减至约 1/3）；\n• 或前往录像库对旧录像一键压缩 / 转为纯语音音频。".format(availGb)
+            "手机剩余空间 %.1f GB，建议开启「省空间通话模式」或压缩旧视频。".format(availGb)
         }
 
         val builder = MaterialAlertDialogBuilder(this)
-            .setTitle("⚠️ 手机存储空间紧张（剩余 %.1f GB）".format(availGb))
+            .setTitle("⚠️ 存储空间不足 (%.1f GB)".format(availGb))
             .setMessage(advice)
-            .setNegativeButton("暂不处理") { _, _ ->
+            .setNegativeButton("暂不") { _, _ ->
                 AppSettings.markLowStoragePromptDismissedToday(this)
             }
-            .setNeutralButton("去录像库压缩整理") { _, _ ->
+            .setNeutralButton("清理录像") { _, _ ->
                 AppSettings.markLowStoragePromptDismissedToday(this)
                 switchToLibraryTab()
             }
 
         if (!alreadyCompact) {
-            builder.setPositiveButton("开启省空间模式") { _, _ ->
+            builder.setPositiveButton("开启省空间") { _, _ ->
                 AppSettings.setSpaceSavingCallMode(this, true)
                 AppSettings.markLowStoragePromptDismissedToday(this)
                 if (settingsFragment.isAdded) settingsFragment.refreshAllUi()
-                toast("已切换为省空间通话模式（720P · 15FPS · 动态低码率）")
+                toast("已开启省空间模式")
             }
         } else {
-            builder.setPositiveButton("前往录像库") { _, _ ->
+            builder.setPositiveButton("去录像库") { _, _ ->
                 AppSettings.markLowStoragePromptDismissedToday(this)
                 switchToLibraryTab()
             }
@@ -545,19 +541,19 @@ class MainActivity : AppCompatActivity() {
         val timeStr = String.format("%02d:%02d", session.durationSec / 60, session.durationSec % 60)
         val countSuffix = if (totalPendingCount > 1) "（共 $totalPendingCount 条待处理）" else ""
         val title = when (session.kind) {
-            PendingSessionKind.REPLAY_REVIEW -> "通话已结束，是否保存回溯录屏？$countSuffix"
-            PendingSessionKind.SINGLE_SAVE_RETRY, PendingSessionKind.REPLAY_SAVE_RETRY -> "⚠️ 录像保存失败（原片已安全保留）$countSuffix"
-            PendingSessionKind.CRASH_RECOVERED -> "🛟 发现异常中断留下的可恢复录像$countSuffix"
+            PendingSessionKind.REPLAY_REVIEW -> "保存回溯录屏？$countSuffix"
+            PendingSessionKind.SINGLE_SAVE_RETRY, PendingSessionKind.REPLAY_SAVE_RETRY -> "⚠️ 保存失败，原片已保留$countSuffix"
+            PendingSessionKind.CRASH_RECOVERED -> "🛟 发现可恢复录像$countSuffix"
         }
         val msg = when (session.kind) {
             PendingSessionKind.REPLAY_REVIEW ->
-                "刚刚的通话未提前点锁定保存，已为你安全暂存约 $timeStr 的回溯缓存（共 ${session.segmentPaths.size} 段）。\n\n是否立即合并保存到录像库？"
+                "通话已结束，已暂存约 $timeStr 回溯缓存，是否保存到录像库？"
             PendingSessionKind.SINGLE_SAVE_RETRY, PendingSessionKind.REPLAY_SAVE_RETRY ->
-                "${session.lastError.ifBlank { "上次写入相册未成功，已安全保留可恢复文件。" }}\n\n你可以释放手机存储空间后点「重试保存」，或选择丢弃。"
+                "${session.lastError.ifBlank { "写入相册失败，原片已保留。" }}\n释放空间后可重试保存。"
             PendingSessionKind.CRASH_RECOVERED ->
-                "${session.lastError.ifBlank { "上次录屏进程异常中断，检测到完整的已录制片段。" }}\n\n是否立即合并恢复到录像库？"
+                "检测到上次中断留下的录像片段，是否恢复到录像库？"
         }
-        val positiveText = if (session.kind == PendingSessionKind.REPLAY_REVIEW) "保存至录像库" else "立即重试 / 恢复保存"
+        val positiveText = if (session.kind == PendingSessionKind.REPLAY_REVIEW) "保存" else "重试保存"
         MaterialAlertDialogBuilder(this)
             .setTitle(title)
             .setMessage(msg)
@@ -568,8 +564,8 @@ class MainActivity : AppCompatActivity() {
                     putExtra(ScreenCaptureService.EXTRA_SESSION_ID, session.sessionId)
                 })
             }
-            .setNeutralButton("稍后处理", null)
-            .setNegativeButton("确认丢弃") { _, _ ->
+            .setNeutralButton("稍后", null)
+            .setNegativeButton("丢弃") { _, _ ->
                 startService(Intent(this, ScreenCaptureService::class.java).apply {
                     action = ScreenCaptureService.ACTION_DISCARD_PENDING_REPLAY
                     putExtra(ScreenCaptureService.EXTRA_SESSION_ID, session.sessionId)

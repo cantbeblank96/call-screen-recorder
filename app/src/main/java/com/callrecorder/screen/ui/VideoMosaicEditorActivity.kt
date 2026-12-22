@@ -182,7 +182,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
         root.addView(topBar)
 
         tvRegionCount = TextView(this).apply {
-            text = "在下方视频画面上直接手指拖框添加打码区（最多 ${VideoTranscoder.MAX_MOSAIC_REGIONS} 处）"
+            text = "在画面上拖框添加打码区"
             setTextColor(Color.parseColor("#CBD5E1"))
             setBackgroundColor(Color.parseColor("#1A1D24"))
             textSize = 11.5f
@@ -202,9 +202,9 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
         }
         overlayView = MosaicOverlayView(this) { count ->
             tvRegionCount.text = if (count == 0) {
-                "在画面上直接手指拖框添加打码区（最多 ${VideoTranscoder.MAX_MOSAIC_REGIONS} 处）"
+                "在画面上拖框添加打码区"
             } else {
-                "已框选 $count 处打码区域（点击已有框可删除 · 支持继续添加）"
+                "已选 $count 处 · 点方框可移除"
             }
         }.apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -225,7 +225,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
 
         // Frame scrubber
         tvPreviewTime = TextView(this).apply {
-            text = "预览画面时间点：00:00"
+            text = "预览：00:00"
             setTextColor(Color.parseColor("#E2E8F0"))
             textSize = 12f
         }
@@ -258,14 +258,14 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
         }
         val btnPixel = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             id = View.generateViewId()
-            text = "马赛克像素块"
+            text = "马赛克"
             layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
             insetTop = 0
             insetBottom = 0
         }
         val btnSolid = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             id = View.generateViewId()
-            text = "纯黑隐私遮挡"
+            text = "纯黑遮挡"
             layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
             insetTop = 0
             insetBottom = 0
@@ -296,7 +296,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val tvDensity = TextView(this).apply {
-            text = "马赛克细腻度："
+            text = "细腻度："
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = 12f
         }
@@ -313,7 +313,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
 
         // Time range toggle
         cbFullDuration = CheckBox(this).apply {
-            text = "全程生效（取消勾选可只对特定时间段打码）"
+            text = "全程生效"
             setTextColor(Color.parseColor("#E2E8F0"))
             textSize = 12.5f
             isChecked = true
@@ -342,13 +342,13 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
 
         // Compact + delete original checkboxes
         cbCompactOutput = CheckBox(this).apply {
-            text = "打码时顺便压缩为省空间 720P"
+            text = "同时压缩为 720P"
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = 12.5f
             isChecked = false
         }
         cbDeleteOriginal = CheckBox(this).apply {
-            text = "打码成功后删除原视频（原节点保留为空节点）"
+            text = "完成后删除原视频"
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = 12.5f
             isChecked = false
@@ -358,7 +358,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
 
         // Submit button
         val btnApply = MaterialButton(this).apply {
-            text = "🚀 开始后台区域打码"
+            text = "开始打码"
             textSize = 14.5f
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
                 topMargin = dp(8)
@@ -436,7 +436,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
 
                 sliderScrub.addOnChangeListener { _, value, fromUser ->
                     val ms = (value * 1000L).toLong()
-                    tvPreviewTime.text = "预览画面时间点：${fmtMs(ms)}"
+                    tvPreviewTime.text = "预览：${fmtMs(ms)}"
                     if (fromUser) loadPreviewFrame(ms)
                 }
                 rangeSliderMosaic.addOnChangeListener { slider, _, _ ->
@@ -512,7 +512,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
                 )
             )
         )
-        Toast.makeText(this, "已加入后台打码队列（${regions.size} 处区域），可继续自由使用软件", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "已开始后台打码", Toast.LENGTH_SHORT).show()
         finish()
     }
 

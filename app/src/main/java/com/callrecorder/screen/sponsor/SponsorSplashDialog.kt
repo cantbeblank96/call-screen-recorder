@@ -40,22 +40,18 @@ object SponsorSplashDialog {
         val btnContinue = view.findViewById<MaterialButton>(R.id.btnSplashContinue)
 
         tvProgress.text = if (isPreview) {
-            "【预览效果】每月最多展示 ${card.monthlyCap} 次，看满即止；打赏 ¥1 起免打扰"
+            "预览 · 每月最多展示 ${card.monthlyCap} 次"
         } else {
-            "本月已支持作者 $currentViewNumber / ${card.monthlyCap} 次（满 ${card.monthlyCap} 次本月不再打扰）"
+            "本月提示 $currentViewNumber / ${card.monthlyCap} · 满 ${card.monthlyCap} 次本月不再打扰"
         }
         tvTitle.text = card.title
         tvBody.text = card.body
-        tvTapHint.text = "👉 ${card.actionText}（点击卡片直达浏览器）"
+        tvTapHint.text = "👉 ${card.actionText}"
 
         // Populate Top-3 Leaderboard & supporter counter if available
         if (card.totalSupporters > 0 || card.topSponsors.isNotEmpty()) {
             cardLeaderboard.visibility = View.VISIBLE
-            tvSupporterCount.text = if (isPreview) {
-                "🏆 赞助鸣谢榜预览 · 当前已有 ${card.totalSupporters} 位朋友赞助"
-            } else {
-                "🏆 赞助鸣谢榜 · 已有 ${card.totalSupporters} 位朋友赞助支持"
-            }
+            tvSupporterCount.text = "🏆 赞助榜 · ${card.totalSupporters} 人支持"
             containerTop.removeAllViews()
             card.topSponsors.take(3).forEach { entry ->
                 val medal = when (entry.rank) {

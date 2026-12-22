@@ -60,9 +60,9 @@ import java.util.Locale
 class LibraryFragment : Fragment() {
 
     private enum class SortMode(val label: String) {
-        NEWEST("最新优先"),
-        LARGEST("体积最大优先"),
-        LONGEST("时长最长优先")
+        NEWEST("最新"),
+        LARGEST("最大"),
+        LONGEST("最长")
     }
 
     private var _binding: FragmentLibraryBinding? = null
@@ -150,7 +150,7 @@ class LibraryFragment : Fragment() {
         // Date grouping toggle
         binding.btnToggleDateGroup.setOnClickListener {
             groupByDate = !groupByDate
-            binding.btnToggleDateGroup.text = if (groupByDate) "📅 按日期分组：开" else "📅 按日期分组：关"
+            binding.btnToggleDateGroup.text = if (groupByDate) "📅 按日期" else "📅 不分组"
             applyFilterAndBuildRows()
         }
 
@@ -159,10 +159,10 @@ class LibraryFragment : Fragment() {
             val modes = SortMode.entries
             val cur = modes.indexOf(sortMode).coerceAtLeast(0)
             MaterialAlertDialogBuilder(requireContext())
-                .setTitle("选择排序方式")
+                .setTitle("排序")
                 .setSingleChoiceItems(modes.map { it.label }.toTypedArray(), cur) { d, which ->
                     sortMode = modes[which]
-                    binding.btnSortMode.text = "⇅ 排序：${sortMode.label}"
+                    binding.btnSortMode.text = "⇅ ${sortMode.label}"
                     applyFilterAndBuildRows()
                     d.dismiss()
                 }
@@ -213,7 +213,7 @@ class LibraryFragment : Fragment() {
                 if (st.isRunning) {
                     binding.cardBgProcess.visibility = View.VISIBLE
                     val qText = if (st.queuedCount > 0) " · 排队 +${st.queuedCount}" else ""
-                    binding.tvBgProcessTitle.text = "⚙️ 后台处理中：${st.activeTitle} (${st.progress}%)$qText"
+                    binding.tvBgProcessTitle.text = "⚙️ ${st.activeTitle} ${st.progress}%$qText"
                     binding.tvBgProcessFile.text = st.activeFileName
                     binding.pbBgProcess.progress = st.progress
                 } else {
@@ -224,7 +224,7 @@ class LibraryFragment : Fragment() {
                 if (done != null && done.eventId != lastHandledProcessEventId) {
                     lastHandledProcessEventId = done.eventId
                     loadVideos()
-                    toast(if (done.ok) "✅ ${done.title}（已挂载到录像组）" else done.summary)
+                    toast(if (done.ok) "✅ ${done.title}" else done.summary)
                 }
             }
         }
@@ -269,12 +269,12 @@ class LibraryFragment : Fragment() {
                 if (dX > 12f && group != null) {
                     val rect = RectF(itemView.left.toFloat(), itemView.top.toFloat(), itemView.left + dX, itemView.bottom.toFloat())
                     c.drawRoundRect(rect, radius, radius, rightPaint)
-                    val label = if (group.isPinned) "取消置顶" else "置顶录像组"
+                    val label = if (group.isPinned) "取消置顶" else "置顶"
                     c.drawText(label, itemView.left + 24f * resources.displayMetrics.density, itemView.top + itemView.height / 2f + 10f, textPaint)
                 } else if (dX < -12f && group != null) {
                     val rect = RectF(itemView.right + dX, itemView.top.toFloat(), itemView.right.toFloat(), itemView.bottom.toFloat())
                     c.drawRoundRect(rect, radius, radius, leftPaint)
-                    val label = "压缩 / 剪辑 / 打码 / 更多"
+                    val label = "更多操作"
                     val tw = textPaint.measureText(label)
                     c.drawText(label, itemView.right - tw - 20f * resources.displayMetrics.density, itemView.top + itemView.height / 2f + 10f, textPaint)
                 }
@@ -312,7 +312,7 @@ class LibraryFragment : Fragment() {
                 allGroups = groups
                 val totalLiveFiles = groups.sumOf { it.liveFileCount }
                 val totalMb = groups.sumOf { it.totalLiveSizeBytes } / (1024.0 * 1024.0)
-                binding.tvLibrarySummary.text = "共 %d 组 · %d 个有效文件 · 占用 %.1f MB".format(
+                binding.tvLibrarySummary.text = "%d 组 · %d 个文件 · %.1f MB".format(
                     groups.size, totalLiveFiles, totalMb
                 )
 
@@ -440,53 +440,49 @@ class LibraryFragment : Fragment() {
 
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (group.totalNodeCount > 1) {
-            actions.add("🗺️ 全屏画板看树（共 ${group.totalNodeCount} 节点 · ${group.maxDepth + 1} 层）" to {
+            actions.add("🗺️ 全屏看树" to {
                 openTreeCanvas(group)
             })
         }
         if (node.isEmptyNode) {
             if (childCount > 0) {
-                actions.add("ℹ️ 空节点说明（含 $childCount 个子节点，需先清空子节点才能彻底删除）" to {
+                actions.add("ℹ️ 空节点说明" to {
                     MaterialAlertDialogBuilder(ctx)
-                        .setTitle("⬜ 空节点保护机制")
-                        .setMessage("该节点对应的媒体文件已被删除，但由于其下方仍挂载着 $childCount 个衍生子节点（如压缩/剪辑/打码版本），系统自动保留此空节点以维持录像组树状关系。\n\n当所有子节点均被删除后，即可彻底删除此空节点。")
+                        .setTitle("空节点说明")
+                        .setMessage("原文件已删除，下方还有 $childCount 个衍生版本。清空所有衍生版本后即可移除此节点。")
                         .setPositiveButton("知道了", null)
                         .show()
                 })
             } else {
-                actions.add("🗑️ 彻底删除此空节点" to { confirmPurgeEmptyNode(node) })
+                actions.add("🗑️ 移除空节点" to { confirmPurgeEmptyNode(node) })
             }
             if (node.nodeId == group.rootNode.nodeId) {
-                actions.add((if (group.isPinned) "📌 取消置顶该录像组" else "📌 置顶该录像组") to {
+                actions.add((if (group.isPinned) "📌 取消置顶" else "📌 置顶") to {
                     VideoTreeStore.toggleGroupPin(ctx, group.rootNode)
                     loadVideos()
                 })
             }
-            actions.add("🏷️ 管理节点标签（查看 / 打标）" to { showManageTagsDialog(node) })
+            actions.add("🏷️ 标签" to { showManageTagsDialog(node) })
         } else {
-            actions.add("▶️ 播放文件" to { playNode(node) })
+            actions.add("▶️ 播放" to { playNode(node) })
             if (!node.isAudio) {
-                actions.add("🗜️ 压缩 / 转换格式（后台运行 · 支持提取音频）" to { showCompressConvertDialog(node) })
-                actions.add("✂️ 剪辑视频（裁剪起止时间）" to { openTrimDialog(node) })
-                actions.add("🔲 区域打码（隐私脱敏编辑器）" to { openMosaicEditor(node) })
+                actions.add("🗜️ 压缩与转换" to { showCompressConvertDialog(node) })
+                actions.add("✂️ 剪辑" to { openTrimDialog(node) })
+                actions.add("🔲 打码" to { openMosaicEditor(node) })
             }
             if (node.nodeId == group.rootNode.nodeId) {
-                actions.add((if (group.isPinned) "📌 取消置顶该录像组" else "📌 置顶该录像组") to {
+                actions.add((if (group.isPinned) "📌 取消置顶" else "📌 置顶") to {
                     val nowPinned = VideoTreeStore.toggleGroupPin(ctx, group.rootNode)
-                    toast(if (nowPinned) "已置顶该录像组" else "已取消置顶")
+                    toast(if (nowPinned) "已置顶" else "已取消置顶")
                     loadVideos()
                 })
             }
-            actions.add("🏷️ 管理标签（查看 / 打标）" to { showManageTagsDialog(node) })
-            actions.add("ℹ️ 查看本地路径与详细信息" to { showNodeDetailsDialog(group, node, childCount) })
-            actions.add("✏️ 重命名文件" to { promptRenameNode(node) })
-            actions.add("📤 分享文件" to { shareNode(node) })
-            actions.add("☑️ 进入录像组多选模式" to { setMultiSelect(true, group.rootNode.nodeId) })
-            val delLabel = if (childCount > 0) {
-                "🗑️ 删除文件（保留为树中空节点）"
-            } else {
-                "🗑️ 删除文件"
-            }
+            actions.add("🏷️ 标签" to { showManageTagsDialog(node) })
+            actions.add("ℹ️ 详情" to { showNodeDetailsDialog(group, node, childCount) })
+            actions.add("✏️ 重命名" to { promptRenameNode(node) })
+            actions.add("📤 分享" to { shareNode(node) })
+            actions.add("☑️ 多选" to { setMultiSelect(true, group.rootNode.nodeId) })
+            val delLabel = if (childCount > 0) "🗑️ 删除原文件" else "🗑️ 删除"
             actions.add(delLabel to { promptDeleteNode(node, childCount) })
         }
 
@@ -525,7 +521,7 @@ class LibraryFragment : Fragment() {
         val infoTv = TextView(ctx).apply {
             val durSec = (node.durationMs / 1000L).coerceAtLeast(0L)
             val freeGb = AppSettings.getAvailableStorageBytes() / (1024.0 * 1024.0 * 1024.0)
-            text = "源文件：${node.displayName}\n当前大小：%.1f MB · 时长 %02d:%02d · 手机剩余 %.1f GB\n处理将在后台运行，完成后自动挂载为当前节点的子节点。".format(
+            text = "${node.displayName}\n%.1f MB · %02d:%02d · 剩余空间 %.1f GB".format(
                 origMb, durSec / 60, durSec % 60, freeGb
             )
             textSize = 12.5f
@@ -552,7 +548,7 @@ class LibraryFragment : Fragment() {
         root.addView(radioGroup)
 
         val cbDeleteOrig = CheckBox(ctx).apply {
-            text = "转换成功后删除原大文件（原节点将保留为空节点）"
+            text = "完成后删除原文件"
             textSize = 12.5f
             isChecked = false
             setPadding(0, dp(8), 0, 0)
@@ -560,9 +556,9 @@ class LibraryFragment : Fragment() {
         root.addView(cbDeleteOrig)
 
         MaterialAlertDialogBuilder(ctx)
-            .setTitle("🗜️ 后台视频压缩与格式转换")
+            .setTitle("压缩与转换")
             .setView(root)
-            .setPositiveButton("提交后台处理") { _, _ ->
+            .setPositiveButton("开始处理") { _, _ ->
                 MediaProcessService.enqueue(
                     ctx,
                     MediaProcessJob(
@@ -574,7 +570,7 @@ class LibraryFragment : Fragment() {
                         kind = ProcessJobKind.Compress(presets[selectedIdx])
                     )
                 )
-                toast("已加入后台队列，可自由使用软件（进度见顶部与通知栏）")
+                toast("已开始后台处理")
             }
             .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
@@ -595,14 +591,12 @@ class LibraryFragment : Fragment() {
         deepTreePromptedRootIds.add(rootId)
 
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("🗺️ 当前衍生树较深（共 ${group.maxDepth + 1} 层）")
-            .setMessage(
-                "该录像组已有 ${group.totalNodeCount} 个节点、最大深度达 ${group.maxDepth + 1} 层，在普通列表卡片内按树状缩进显示会较为拥挤。\n\n是否切换到「全屏画板看树」模式？可在画板上自由拖动、双指放大缩小，并直接点击任意节点操作。"
-            )
-            .setPositiveButton("进入全屏看树") { _, _ ->
+            .setTitle("切换到全屏看树？")
+            .setMessage("当前录像组有 ${group.totalNodeCount} 个版本、${group.maxDepth + 1} 层，全屏画板支持拖动与双指缩放，浏览更清晰。")
+            .setPositiveButton("全屏看树") { _, _ ->
                 openTreeCanvas(group)
             }
-            .setNegativeButton("留在卡片内查看", null)
+            .setNegativeButton("暂不", null)
             .show()
     }
 
@@ -653,16 +647,16 @@ class LibraryFragment : Fragment() {
         val checked = BooleanArray(allCandidates.size) { allCandidates[it] in currentTags }
 
         MaterialAlertDialogBuilder(ctx)
-            .setTitle("🏷️ 管理标签：${node.displayName}")
+            .setTitle("标签")
             .setMultiChoiceItems(allCandidates.map { "#$it" }.toTypedArray(), checked) { _, which, isChecked ->
                 if (isChecked) currentTags.add(allCandidates[which]) else currentTags.remove(allCandidates[which])
             }
-            .setPositiveButton("保存标签") { _, _ ->
+            .setPositiveButton("保存") { _, _ ->
                 VideoTreeStore.setNodeTags(ctx, node, currentTags)
                 loadVideos()
-                toast("标签已更新")
+                toast("已保存")
             }
-            .setNeutralButton("+ 新增自定义标签") { _, _ ->
+            .setNeutralButton("+ 自定义") { _, _ ->
                 showAddCustomTagDialog(listOf(node))
             }
             .setNegativeButton("取消", null)
@@ -824,12 +818,12 @@ class LibraryFragment : Fragment() {
 
     private fun promptDeleteNode(node: VideoNode, childCount: Int) {
         val msg = if (childCount > 0) {
-            "确定要删除「${node.displayName}」的媒体文件吗？\n\n注意：该节点下仍有 $childCount 个衍生子节点，删除后此节点将保留为空节点以维系录像组树结构（待所有子节点删除后才可彻底删除空节点）。"
+            "确定删除「${node.displayName}」的原文件？下方还有 $childCount 个衍生版本，将保留空节点维持树结构。"
         } else {
-            "确定要彻底删除「${node.displayName}」吗？删除后无法恢复。"
+            "确定删除「${node.displayName}」？删除后无法恢复。"
         }
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle(if (childCount > 0) "删除节点文件（保留空节点）" else "确认删除")
+            .setTitle(if (childCount > 0) "删除原文件" else "确认删除")
             .setMessage(msg)
             .setPositiveButton("删除") { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
@@ -859,9 +853,9 @@ class LibraryFragment : Fragment() {
                     }
                     withContext(Dispatchers.Main) {
                         when (outcome) {
-                            DeleteNodeOutcome.CONVERTED_TO_EMPTY_NODE -> toast("已删除原文件，该节点已保留为树中空节点")
-                            DeleteNodeOutcome.REMOVED_COMPLETELY -> toast("已彻底删除")
-                            else -> toast("删除失败（可能无写入权限）")
+                            DeleteNodeOutcome.CONVERTED_TO_EMPTY_NODE -> toast("已删除原文件")
+                            DeleteNodeOutcome.REMOVED_COMPLETELY -> toast("已删除")
+                            else -> toast("删除失败")
                         }
                         loadVideos()
                     }
@@ -916,7 +910,7 @@ class LibraryFragment : Fragment() {
         )
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(file.name)
-            .setItems(arrayOf("🎵 挑选系统通话录音合成", "📂 手动选择音频文件合成", "🗑️ 删除该无声原片")) { _, which ->
+            .setItems(arrayOf("🎵 选系统录音合成", "📂 选本地音频合成", "🗑️ 删除")) { _, which ->
                 when (which) {
                     0 -> {
                         RecorderStateHolder.update { it.copy(pendingRawVideo = record) }

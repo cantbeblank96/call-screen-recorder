@@ -79,7 +79,7 @@ class DemoTutorialActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val tvBanner = TextView(this).apply {
-            text = "🎓 交互式演示模式"
+            text = "🎓 演示模式"
             setTextColor(Color.WHITE)
             textSize = 17f
             paint.isFakeBoldText = true
@@ -108,7 +108,7 @@ class DemoTutorialActivity : AppCompatActivity() {
         topRow.addView(btnExit)
 
         val tvSafeNote = TextView(this).apply {
-            text = "安全沙箱演练 · 所有操作均为模拟体验，不会改动你的真实视频或设置"
+            text = "模拟演练，不改动真实文件或设置"
             setTextColor(Color.parseColor("#94A3B8"))
             textSize = 11.5f
             setPadding(0, dp(4), 0, dp(8))
@@ -179,7 +179,7 @@ class DemoTutorialActivity : AppCompatActivity() {
         tvStepCounter.text = "${currentStep + 1} / $TOTAL_STEPS"
         pbSteps.progress = currentStep + 1
         btnPrev.visibility = if (currentStep == 0) View.INVISIBLE else View.VISIBLE
-        btnNext.text = if (currentStep == TOTAL_STEPS - 1) "🚀 结束演示，开始使用" else "下一步 →"
+        btnNext.text = if (currentStep == TOTAL_STEPS - 1) "开始使用" else "下一步 →"
 
         when (currentStep) {
             0 -> renderLesson1Overview()
@@ -544,7 +544,7 @@ class DemoTutorialActivity : AppCompatActivity() {
         refreshSandbox()
 
         val btnOpenDemoCanvas = MaterialButton(this).apply {
-            text = "🗺️ 立即体验「全屏看树画板」（支持拖动/双指缩放）"
+            text = "🗺️ 体验全屏看树画板"
             textSize = 13f
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
                 topMargin = dp(12)
@@ -631,7 +631,7 @@ class DemoTutorialActivity : AppCompatActivity() {
         })
 
         val btnGuide = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "🛠️ 打开本机专属 Shizuku 配置向导"
+            text = "打开本机配置向导"
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
                 topMargin = dp(14)
             }

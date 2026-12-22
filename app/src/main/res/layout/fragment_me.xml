@@ -61,7 +61,7 @@
                             android:id="@+id/tvMeNickname"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="未登录（点击下方注册送 30 天免打扰）"
+                            android:text="未登录"
                             android:textSize="16.5sp"
                             android:textStyle="bold" />
 
@@ -105,7 +105,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:singleLine="true"
-                        android:text="🎁 注册账号（送30天）"
+                        android:text="🎁 注册送30天"
                         android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -121,7 +121,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:singleLine="true"
-                        android:text="登录账号"
+                        android:text="登录"
                         android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -183,7 +183,7 @@
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
                         android:singleLine="true"
-                        android:text="找回邮箱"
+                        android:text="邮箱"
                         android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -200,7 +200,7 @@
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
                         android:singleLine="true"
-                        android:text="切换账号"
+                        android:text="切换"
                         android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -247,7 +247,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="📱 我的设备与权益迁移"
+                        android:text="📱 我的设备"
                         android:textSize="15sp"
                         android:textStyle="bold" />
 
@@ -296,7 +296,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:singleLine="true"
-                        android:text="📤 迁出本机权益"
+                        android:text="📤 迁出本机"
                         android:textSize="12sp"
                         android:visibility="gone" />
 
@@ -312,7 +312,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:singleLine="true"
-                        android:text="✨ 迁入免打扰到本机"
+                        android:text="✨ 迁入本机"
                         android:textSize="12sp"
                         android:visibility="gone" />
                 </LinearLayout>
@@ -322,7 +322,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:alpha="0.68"
-                    android:text="防断网双开机制：换机时请先在原手机联网点「迁出本机权益」，再在新手机点「迁入免打扰到本机」；每累计 ¥10 多解锁 1 台永久设备。"
+                    android:text="换机时先在原手机迁出，再在新手机迁入；每累计 ¥10 多 1 台永久设备。"
                     android:textSize="11sp" />
 
                 <LinearLayout
@@ -476,7 +476,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="🎓 演示模式与新手教程"
+                            android:text="🎓 演示模式"
                             android:textSize="14.5sp"
                             android:textStyle="bold" />
 
@@ -485,7 +485,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:alpha="0.72"
-                            android:text="交互式模拟演练 · 安全学习全部功能"
+                            android:text="6 步交互演练，快速上手"
                             android:textSize="11.5sp" />
                     </LinearLayout>
 
@@ -511,7 +511,7 @@
                         android:layout_height="wrap_content"
                         android:alpha="0.82"
                         android:lineSpacingExtra="2dp"
-                        android:text="内置 6 节可交互安全沙箱演练：亲手体验回溯录制、悬浮球防入画、省空间模式、树状录像组与全屏画板、后台压缩剪辑与区域打码，完全不会改动真实文件。"
+                        android:text="安全沙箱演练：亲手体验回溯录制、悬浮球隐藏、树状录像组与后台剪辑打码，不改动真实文件。"
                         android:textSize="12.5sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -521,7 +521,7 @@
                         android:layout_marginTop="10dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:text="🎓 进入交互式演示模式"
+                        android:text="进入演示模式"
                         android:textSize="13sp" />
                 </LinearLayout>
             </LinearLayout>
@@ -572,7 +572,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:alpha="0.72"
-                            android:text="100% 免费开源 · 查看设备信息与专属向导"
+                            android:text="免费开源 · 设备信息与配置向导"
                             android:textSize="11.5sp" />
                     </LinearLayout>
 

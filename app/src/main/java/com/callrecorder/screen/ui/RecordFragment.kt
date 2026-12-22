@@ -204,7 +204,7 @@ class RecordFragment : Fragment() {
         binding.btnSwitchToPlanB.setOnClickListener {
             AppSettings.setRecordMode(requireContext(), RecordMode.PLAN_B_SHIZUKU_REALTIME)
             refreshHealthBanner()
-            Toast.makeText(requireContext(), "已切换回方案 B（Shizuku 实时双录）", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "已切回 Shizuku 实时双录", Toast.LENGTH_SHORT).show()
         }
 
         binding.triggerModeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->

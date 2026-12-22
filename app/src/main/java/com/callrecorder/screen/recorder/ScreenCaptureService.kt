@@ -246,14 +246,14 @@ class ScreenCaptureService : Service() {
         if (activeTriggerMode == TriggerMode.MANUAL) activeTriggerMode = TriggerMode.AUTO_FULL
 
         isMonitoringActive = true
-        val scopeLabel = if (AppSettings.getAutoCallScope(this) == AutoCallScope.WECHAT_ONLY) "微信通话" else "任意语音通话"
+        val scopeLabel = if (AppSettings.getAutoCallScope(this) == AutoCallScope.WECHAT_ONLY) "微信通话" else "语音通话"
         val modeDesc = if (activeTriggerMode == TriggerMode.REPLAY_BUFFER) {
-            "回溯录制（缓存最近 ${AppSettings.getReplayMinutes(this)} 分钟）"
+            "回溯 ${AppSettings.getReplayMinutes(this)} 分钟"
         } else {
-            "自动全量录制"
+            "自动录屏"
         }
 
-        val standbyText = "监听中：等待${scopeLabel} · $modeDesc"
+        val standbyText = "等待${scopeLabel} · $modeDesc"
         RecorderStateHolder.update {
             it.copy(
                 isMonitoring = true,
@@ -530,7 +530,7 @@ class ScreenCaptureService : Service() {
         if (pause && !rec.isPaused()) {
             pauseStartedWallMs = System.currentTimeMillis()
             rec.pause()
-            RecorderStateHolder.update { it.copy(isPaused = true, statusMessage = "⏸ 录屏已暂停（点击“继续”无缝恢复）") }
+            RecorderStateHolder.update { it.copy(isPaused = true, statusMessage = "⏸ 已暂停") }
             updateNotification("⏸ 录屏已暂停")
             mainHandler.post {
                 val state = RecorderStateHolder.state.value
@@ -584,7 +584,7 @@ class ScreenCaptureService : Service() {
         RecorderStateHolder.update {
             it.copy(
                 isReplayCommitted = true,
-                statusMessage = "✅ 已锁定保存！包含此前最多 $mins 分钟并继续录制，挂断或点停止即合并保存"
+                statusMessage = "✅ 已锁定保存 · 含前 $mins 分钟"
             )
         }
         mainHandler.post {
@@ -678,11 +678,11 @@ class ScreenCaptureService : Service() {
                 val timeStr = String.format("%02d:%02d", sec / 60, sec % 60)
                 val kb = writtenBytes / 1024L
                 val liveMsg = when {
-                    isPausedNow -> "⏸ 录屏已暂停 $timeStr（点击继续即可无缝接着录）"
-                    uncommittedReplay -> "回溯缓存中 $timeStr · 已录音频 ${kb}KB（点“保存”可保留前 ${AppSettings.getReplayMinutes(applicationContext)} 分钟）"
-                    isReplay && isCommitted -> "✅ 已锁定保存 $timeStr · 含历史回溯 · 音频 ${kb}KB"
-                    currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME -> "方案 B 录制中 $timeStr · 已录音频 ${kb}KB · 峰值 $peak"
-                    else -> "方案 A 无声录屏中 $timeStr"
+                    isPausedNow -> "⏸ 已暂停 · $timeStr"
+                    uncommittedReplay -> "回溯缓存中 · $timeStr"
+                    isReplay && isCommitted -> "✅ 已锁定保存 · $timeStr"
+                    currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME -> "录制中 · $timeStr · 音频 ${kb}KB"
+                    else -> "无声录屏中 · $timeStr"
                 }
 
                 RecorderStateHolder.update {

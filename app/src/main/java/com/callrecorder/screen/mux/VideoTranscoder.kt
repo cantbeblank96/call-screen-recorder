@@ -40,8 +40,8 @@ enum class TranscodePreset(
 ) {
     HEVC_720P_COMPACT(
         id = "hevc_720p",
-        title = "高效压缩 · H.265 (HEVC) 720P",
-        subtitle = "体积通常缩小 65%~80%，清晰省空间（长期存档推荐）",
+        title = "H.265 720P · 高效压缩",
+        subtitle = "体积缩小约 70% · 推荐存档",
         suffix = "_H265",
         isAudioOnly = false,
         useHevc = true,
@@ -51,8 +51,8 @@ enum class TranscodePreset(
     ),
     AVC_720P_COMPAT(
         id = "avc_720p",
-        title = "兼容压缩 · H.264 720P",
-        subtitle = "体积缩小 55%~70%，全平台/微信/电脑 100% 兼容",
+        title = "H.264 720P · 兼容压缩",
+        subtitle = "体积缩小约 60% · 全平台兼容",
         suffix = "_720p",
         isAudioOnly = false,
         useHevc = false,
@@ -62,8 +62,8 @@ enum class TranscodePreset(
     ),
     AVC_540P_WECHAT(
         id = "avc_540p",
-        title = "极速小体积 · H.264 540P",
-        subtitle = "体积缩小 80%+，方便通过微信/QQ 直接分享",
+        title = "H.264 540P · 极速小体积",
+        subtitle = "体积缩小 80%+ · 方便微信发送",
         suffix = "_540p",
         isAudioOnly = false,
         useHevc = false,
@@ -73,8 +73,8 @@ enum class TranscodePreset(
     ),
     AUDIO_ONLY_M4A(
         id = "audio_m4a",
-        title = "提取纯语音音频 · M4A (AAC 无损直出)",
-        subtitle = "秒级完成，保留原通话音质，1 小时仅约 25 MB",
+        title = "提取纯语音 · M4A",
+        subtitle = "保留原音质 · 1 小时约 25 MB",
         suffix = "_Audio",
         isAudioOnly = true,
         useHevc = false,

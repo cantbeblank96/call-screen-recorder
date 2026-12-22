@@ -21,7 +21,7 @@
             android:paddingTop="6dp"
             android:paddingEnd="10dp"
             android:paddingBottom="6dp"
-            android:text="本月已支持作者 1 / 4 次（满 4 次本月不再打扰）"
+            android:text="本月提示 1 / 4 · 满 4 次本月不再打扰"
             android:textColor="#047857"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -96,7 +96,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="👉 点击本卡片直接跳转赞助页面（糖 ¥1 · 面包 ¥3 · 咖啡 ¥10 永久免打扰）"
+                    android:text="👉 点击前往赞助页面"
                     android:textColor="#059669"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -125,7 +125,7 @@
                     android:id="@+id/tvSplashSupporterCount"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="🏆 赞助鸣谢榜 · 已有 0 位朋友赞助"
+                    android:text="🏆 赞助榜 · 0 人支持"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
@@ -175,7 +175,7 @@
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:singleLine="true"
-                android:text="继续使用 (5s)"
+                android:text="继续 (5s)"
                 android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>

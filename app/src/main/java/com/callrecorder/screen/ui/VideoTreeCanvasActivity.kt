@@ -365,28 +365,28 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (node.isEmptyNode) {
             if (childCount > 0) {
-                actions.add("ℹ️ 空节点说明（下含 $childCount 个子节点，需先清空子节点）" to {
+                actions.add("ℹ️ 空节点说明" to {
                     MaterialAlertDialogBuilder(this)
-                        .setTitle("⬜ 空节点保护机制")
-                        .setMessage("该节点原文件已删除，但下方仍有 $childCount 个衍生子节点，因此保留为树中空节点。待全部子节点删除后即可彻底删除此节点。")
+                        .setTitle("空节点说明")
+                        .setMessage("原文件已删除，下方还有 $childCount 个衍生版本。清空所有衍生版本后即可移除此节点。")
                         .setPositiveButton("知道了", null)
                         .show()
                 })
             } else {
-                actions.add("🗑️ 彻底删除此空节点" to { confirmPurgeEmptyNode(node) })
+                actions.add("🗑️ 移除空节点" to { confirmPurgeEmptyNode(node) })
             }
         } else {
-            actions.add("▶️ 播放文件" to { playNode(node) })
+            actions.add("▶️ 播放" to { playNode(node) })
             if (!node.isAudio) {
-                actions.add("🗜️ 压缩 / 转换格式（后台运行 · 添加子节点）" to { showCompressDialog(node) })
-                actions.add("✂️ 剪辑视频（添加子节点）" to { VideoTrimDialog.show(this, lifecycleScope, node) })
-                actions.add("🔲 区域打码（添加子节点）" to { startActivity(VideoMosaicEditorActivity.createIntent(this, node)) })
+                actions.add("🗜️ 压缩与转换" to { showCompressDialog(node) })
+                actions.add("✂️ 剪辑" to { VideoTrimDialog.show(this, lifecycleScope, node) })
+                actions.add("🔲 打码" to { startActivity(VideoMosaicEditorActivity.createIntent(this, node)) })
             }
-            actions.add("🏷️ 管理节点标签" to { showTagsDialog(node) })
-            actions.add("ℹ️ 查看本地路径与详细信息" to { showDetailsDialog(group, node, childCount) })
-            actions.add("✏️ 重命名文件" to { promptRenameNode(node) })
-            actions.add("📤 分享文件" to { shareNode(node) })
-            val delLabel = if (childCount > 0) "🗑️ 删除文件（保留为树中空节点）" else "🗑️ 删除文件"
+            actions.add("🏷️ 标签" to { showTagsDialog(node) })
+            actions.add("ℹ️ 详情" to { showDetailsDialog(group, node, childCount) })
+            actions.add("✏️ 重命名" to { promptRenameNode(node) })
+            actions.add("📤 分享" to { shareNode(node) })
+            val delLabel = if (childCount > 0) "🗑️ 删除原文件" else "🗑️ 删除"
             actions.add(delLabel to { promptDeleteNode(node, childCount) })
         }
 
@@ -432,16 +432,16 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
         }
         root.addView(radioGroup)
         val cbDeleteOrig = CheckBox(this).apply {
-            text = "转换成功后删除原文件（原节点保留为空节点）"
+            text = "完成后删除原文件"
             textSize = 12.5f
             isChecked = false
         }
         root.addView(cbDeleteOrig)
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("🗜️ 后台压缩 / 转换格式")
+            .setTitle("压缩与转换")
             .setView(root)
-            .setPositiveButton("提交后台处理") { _, _ ->
+            .setPositiveButton("开始处理") { _, _ ->
                 MediaProcessService.enqueue(
                     this,
                     MediaProcessJob(
