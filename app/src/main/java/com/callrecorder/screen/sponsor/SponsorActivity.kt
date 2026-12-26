@@ -44,6 +44,7 @@ class SponsorActivity : AppCompatActivity() {
         setupListeners()
         refreshStatusUi()
         loadLeaderboard()
+        loadSponsorDanmaku()
     }
 
     override fun onResume() {
@@ -81,6 +82,28 @@ class SponsorActivity : AppCompatActivity() {
         binding.btnEditNickname.setOnClickListener { showEditNicknameDialog() }
         binding.btnSponsorHistory.setOnClickListener { showSponsorHistoryDialog() }
         binding.btnPreviewCelebration.setOnClickListener { showPreviewCelebrationPicker() }
+        binding.btnToggleDanmaku.setOnClickListener {
+            val paused = binding.sponsorDanmakuView.togglePaused()
+            binding.btnToggleDanmaku.text = if (paused) "继续" else "暂停"
+        }
+        binding.sponsorDanmakuView.setOnClickListener {
+            val paused = binding.sponsorDanmakuView.togglePaused()
+            binding.btnToggleDanmaku.text = if (paused) "继续" else "暂停"
+        }
+    }
+
+    private fun loadSponsorDanmaku() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val msgs = SponsorManager.fetchSponsorMessages(applicationContext, limit = 30)
+            withContext(Dispatchers.Main) {
+                if (msgs.isNotEmpty()) {
+                    binding.cardDanmakuWall.visibility = View.VISIBLE
+                    binding.sponsorDanmakuView.setMessages(msgs)
+                } else {
+                    binding.cardDanmakuWall.visibility = View.GONE
+                }
+            }
+        }
     }
 
     private fun refreshStatusUi() {

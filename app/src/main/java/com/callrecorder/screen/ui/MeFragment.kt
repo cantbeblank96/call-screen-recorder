@@ -1,5 +1,8 @@
 package com.callrecorder.screen.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -10,12 +13,14 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.callrecorder.screen.BuildConfig
@@ -116,16 +121,23 @@ class MeFragment : Fragment() {
 
             binding.tvMeNickname.text = "${acct.nickname} (@${acct.username})"
             binding.tvMeHonorTag.text = "${localizedLevelTitle(acct.celebrationLevel)} · ${SponsorManager.formatYuan(acct.totalAmountFen)} · 永久 ${acct.lifetimeSlotsTotal} 台"
-            binding.tvMeAccountMeta.text = if (acct.email.isNotBlank()) {
-                "UID #${acct.userId} · ${acct.email}"
+            binding.tvMeAccountMeta.text = when {
+                acct.email.isNotBlank() && acct.emailVerified -> "UID #${acct.userId} · ${acct.email} · 已验证"
+                acct.email.isNotBlank() -> "UID #${acct.userId} · ${acct.email} · 未验证"
+                else -> "UID #${acct.userId} · 未绑定邮箱"
+            }
+            binding.btnMeVerifyEmailPrompt.visibility = if (acct.needEmailVerifyPrompt) View.VISIBLE else View.GONE
+            binding.btnMeVerifyEmailPrompt.text = if (acct.email.isBlank()) {
+                "🛡️ 已赞助账号 · 绑定并验证找回邮箱"
             } else {
-                "UID #${acct.userId} · 未绑定邮箱"
+                "🛡️ 已赞助账号 · 验证找回邮箱"
             }
 
             renderDeviceCard(acct)
         } else {
             binding.layoutMeLoggedOutBtns.visibility = View.VISIBLE
             binding.layoutMeLoggedInBtns.visibility = View.GONE
+            binding.btnMeVerifyEmailPrompt.visibility = View.GONE
             binding.cardMeDevices.visibility = View.GONE
 
             binding.tvMeNickname.text = "未登录"
@@ -293,6 +305,7 @@ class MeFragment : Fragment() {
 
         binding.btnMeEditNickname.setOnClickListener { showEditNicknameDialog() }
         binding.btnMeEditEmail.setOnClickListener { showEditEmailDialog() }
+        binding.btnMeVerifyEmailPrompt.setOnClickListener { showEditEmailDialog() }
 
         binding.btnMeSyncDevices.setOnClickListener {
             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
@@ -423,7 +436,8 @@ class MeFragment : Fragment() {
 
     private fun showRegisterDialog() {
         val ctx = requireContext()
-        val pad = (20 * resources.displayMetrics.density).toInt()
+        val d = resources.displayMetrics.density
+        val pad = (20 * d).toInt()
         val layout = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad / 2, pad, 0)
@@ -433,14 +447,25 @@ class MeFragment : Fragment() {
             isSingleLine = true
         }
         val etPass = EditText(ctx).apply {
-            hint = "密码 · 至少 6 位"
+            hint = "密码 · 8~64 位，含字母和数字"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val etPassConfirm = EditText(ctx).apply {
+            hint = "确认密码 · 再次输入"
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val etEmail = EditText(ctx).apply {
-            hint = "找回邮箱 · 选填"
+            hint = "找回邮箱 · 选填（忘记账号密码时使用）"
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        val tvRuleHint = TextView(ctx).apply {
+            text = "密码要求：8~64 位，须同时包含字母和数字，不含空格。"
+            textSize = 11.5f
+            alpha = 0.72f
+            setPadding(0, (4 * d).toInt(), 0, (4 * d).toInt())
         }
         val cbRemember = CheckBox(ctx).apply {
             text = "记住账号和密码"
@@ -449,31 +474,53 @@ class MeFragment : Fragment() {
         }
         layout.addView(etUser)
         layout.addView(etPass)
+        layout.addView(etPassConfirm)
+        layout.addView(tvRuleHint)
         layout.addView(etEmail)
         layout.addView(cbRemember)
 
-        MaterialAlertDialogBuilder(ctx)
+        val dialog = MaterialAlertDialogBuilder(ctx)
             .setTitle("注册账号")
             .setMessage("免手机号注册，首台设备立送 30 天免打扰。")
             .setView(layout)
-            .setPositiveButton("注册") { _, _ ->
+            .setPositiveButton("注册", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .create()
+
+        dialog.setOnShowListener {
+            val btnOk = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            btnOk.setOnClickListener {
                 val u = etUser.text.toString().trim()
                 val p = etPass.text.toString()
+                val p2 = etPassConfirm.text.toString()
                 val em = etEmail.text.toString().trim().ifEmpty { null }
                 val remember = cbRemember.isChecked
                 SponsorManager.setRememberPasswordDefault(ctx, remember)
-                if (u.length < 3 || p.length < 6) {
-                    Toast.makeText(ctx, "用户名至少 3 位、密码至少 6 位", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
+
+                if (u.length < 3 || u.length > 24 || u.any { it.isWhitespace() }) {
+                    Toast.makeText(ctx, "用户名需为 3~24 位且不能包含空格", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
                 }
+                val pwErr = SponsorManager.validatePasswordStrength(p)
+                if (pwErr != null) {
+                    Toast.makeText(ctx, pwErr, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (p != p2) {
+                    Toast.makeText(ctx, "两次输入的密码不一致", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                btnOk.isEnabled = false
                 viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
                     val res = SponsorManager.register(ctx.applicationContext, u, p, em)
                     withContext(Dispatchers.Main) {
+                        btnOk.isEnabled = true
                         res.onSuccess { state ->
                             if (remember) {
                                 SponsorManager.saveAccountCredential(ctx.applicationContext, state.username, p, state.nickname)
                             }
-                            refreshUi()
+                            dialog.dismiss()
+                            if (_binding != null) refreshUi()
                             val msg = if (state.bonusGranted) {
                                 "🎉 注册成功！已赠送 ${state.bonusDays} 天免打扰到本机！"
                             } else {
@@ -486,11 +533,11 @@ class MeFragment : Fragment() {
                     }
                 }
             }
-            .setNegativeButton(getString(R.string.common_cancel), null)
-            .show()
+        }
+        dialog.show()
     }
 
-    private fun showLoginDialog(prefillLast: Boolean = true) {
+    private fun showLoginDialog(prefillLast: Boolean = true, prefillUsername: String? = null) {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
         val pad = (20 * d).toInt()
@@ -559,10 +606,14 @@ class MeFragment : Fragment() {
             layout.addView(lbl)
             layout.addView(hsv)
 
-            if (prefillLast) {
+            if (!prefillUsername.isNullOrBlank()) {
+                etUser.setText(prefillUsername)
+            } else if (prefillLast) {
                 etUser.setText(saved.first().username)
                 etPass.setText(saved.first().password)
             }
+        } else if (!prefillUsername.isNullOrBlank()) {
+            etUser.setText(prefillUsername)
         }
 
         layout.addView(etUser)
@@ -579,6 +630,9 @@ class MeFragment : Fragment() {
                 SponsorManager.setRememberPasswordDefault(ctx, remember)
                 if (u.isEmpty() || p.isEmpty()) return@setPositiveButton
                 performLogin(u, p, remember)
+            }
+            .setNeutralButton("忘记账号/密码") { _, _ ->
+                showAccountRecoveryDialog()
             }
             .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
@@ -667,31 +721,463 @@ class MeFragment : Fragment() {
             .show()
     }
 
-    private fun showEditEmailDialog() {
+    private fun showAccountRecoveryDialog() {
         val ctx = requireContext()
-        val input = EditText(ctx).apply {
-            hint = "name@example.com"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            setText(SponsorManager.getCachedAccount(ctx)?.email ?: "")
+        val d = resources.displayMetrics.density
+        val pad = (20 * d).toInt()
+        val layout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
         }
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle("找回邮箱")
-            .setView(input)
-            .setPositiveButton(getString(R.string.common_save)) { _, _ ->
+        val etEmail = EditText(ctx).apply {
+            hint = "绑定的找回邮箱"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        val codeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val etCode = EditText(ctx).apply {
+            hint = "6 位邮箱验证码"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_NUMBER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btnSend = Button(ctx).apply {
+            text = "发验证码"
+            textSize = 12f
+        }
+        codeRow.addView(etCode)
+        codeRow.addView(btnSend)
+
+        val etNewPass = EditText(ctx).apply {
+            hint = "新密码 · 8~64 位，含字母和数字"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val etConfirmPass = EditText(ctx).apply {
+            hint = "确认新密码"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val etOptUser = EditText(ctx).apply {
+            hint = "用户名 · 同邮箱多账号时选填"
+            isSingleLine = true
+        }
+        val tvAppeal = TextView(ctx).apply {
+            text = "原邮箱已不可用？查看账号申诉指引 ›"
+            textSize = 12f
+            setTextColor(0xFFD97706.toInt())
+            setPadding(0, (10 * d).toInt(), 0, (4 * d).toInt())
+            setOnClickListener {
                 viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                    val res = SponsorManager.updateEmail(ctx.applicationContext, input.text.toString())
+                    val pub = SponsorManager.fetchPublicConfig(ctx.applicationContext)
                     withContext(Dispatchers.Main) {
-                        res.onSuccess {
-                            refreshUi()
-                            Toast.makeText(ctx, "找回邮箱已更新", Toast.LENGTH_SHORT).show()
+                        showAccountAppealDialog(pub.appealEmail, "")
+                    }
+                }
+            }
+        }
+        layout.addView(etEmail)
+        layout.addView(codeRow)
+        layout.addView(etNewPass)
+        layout.addView(etConfirmPass)
+        layout.addView(etOptUser)
+        layout.addView(tvAppeal)
+
+        btnSend.setOnClickListener {
+            val email = etEmail.text.toString().trim()
+            if (!email.contains("@")) {
+                Toast.makeText(ctx, "请输入有效的邮箱地址", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            btnSend.isEnabled = false
+            btnSend.text = "发送中…"
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                val res = SponsorManager.sendRecoveryCode(ctx.applicationContext, email)
+                withContext(Dispatchers.Main) {
+                    btnSend.isEnabled = true
+                    btnSend.text = "重新发送"
+                    res.onSuccess { msg ->
+                        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                    }.onFailure { err ->
+                        Toast.makeText(ctx, err.message ?: "发送失败", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle("找回账号 / 重置密码")
+            .setMessage("验证码邮件会同时附带该邮箱绑定的用户名。")
+            .setView(layout)
+            .setPositiveButton("重置密码", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .create()
+
+        dialog.setOnShowListener {
+            val btnOk = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            btnOk.setOnClickListener {
+                val email = etEmail.text.toString().trim()
+                val code = etCode.text.toString().trim()
+                val pw1 = etNewPass.text.toString()
+                val pw2 = etConfirmPass.text.toString()
+                val optUser = etOptUser.text.toString().trim().ifEmpty { null }
+
+                if (!email.contains("@") || code.length != 6) {
+                    Toast.makeText(ctx, "请填写邮箱和 6 位验证码", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val pwErr = SponsorManager.validatePasswordStrength(pw1)
+                if (pwErr != null) {
+                    Toast.makeText(ctx, pwErr, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (pw1 != pw2) {
+                    Toast.makeText(ctx, "两次输入的新密码不一致", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                btnOk.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val res = SponsorManager.resetPasswordByEmail(ctx.applicationContext, email, code, pw1, optUser)
+                    withContext(Dispatchers.Main) {
+                        btnOk.isEnabled = true
+                        res.onSuccess { r ->
+                            dialog.dismiss()
+                            Toast.makeText(ctx, "✅ 账号 @${r.username} 密码已重置，请登录", Toast.LENGTH_LONG).show()
+                            showLoginDialog(prefillLast = false, prefillUsername = r.username)
                         }.onFailure { err ->
-                            Toast.makeText(ctx, err.message ?: "更新失败", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, err.message ?: "重置失败", Toast.LENGTH_LONG).show()
                         }
                     }
                 }
             }
+        }
+        dialog.show()
+    }
+
+    private fun showAccountAppealDialog(appealEmail: String, username: String) {
+        val ctx = requireContext()
+        val emailDisplay = appealEmail.ifBlank { "作者公开联系邮箱（请在后台配置 APPEAL_EMAIL）" }
+        val msg = buildString {
+            append("如果原绑定邮箱已彻底停用或无法收信，可通过人工申诉换绑邮箱：\n\n")
+            append("1. 准备材料：\n")
+            if (username.isNotBlank()) append("• 账号用户名：@$username\n") else append("• 账号用户名（或绑定的旧邮箱）\n")
+            append("• 爱发电赞助/充值记录截图（含订单号与金额）\n")
+            append("• 希望换绑的新邮箱地址\n\n")
+            append("2. 发送邮件至：\n$emailDisplay\n\n")
+            append("我们会定期查收申诉邮件，核对记录后为您安全换绑。")
+        }
+        val builder = MaterialAlertDialogBuilder(ctx)
+            .setTitle("账号申诉换绑指引")
+            .setMessage(msg)
+            .setPositiveButton(getString(R.string.common_ok), null)
+        if (appealEmail.isNotBlank()) {
+            builder.setNeutralButton("复制申诉邮箱") { _, _ ->
+                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("appeal_email", appealEmail))
+                Toast.makeText(ctx, "已复制：$appealEmail", Toast.LENGTH_SHORT).show()
+            }
+        }
+        builder.show()
+    }
+
+    private fun showEditEmailDialog() {
+        val ctx = requireContext()
+        val acct = SponsorManager.getCachedAccount(ctx) ?: return
+        if (acct.totalAmountFen > 0L && acct.emailVerified) {
+            showProtectedChangeEmailStep1(acct)
+        } else {
+            showBindAndVerifyEmailDialog(acct)
+        }
+    }
+
+    private fun showBindAndVerifyEmailDialog(acct: UserAccountState) {
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        val pad = (20 * d).toInt()
+        val layout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val etEmail = EditText(ctx).apply {
+            hint = "输入找回邮箱，如 name@163.com"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setText(acct.email)
+        }
+        val codeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val etCode = EditText(ctx).apply {
+            hint = "6 位邮箱验证码"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_NUMBER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btnSend = Button(ctx).apply {
+            text = "发验证码"
+            textSize = 12f
+        }
+        codeRow.addView(etCode)
+        codeRow.addView(btnSend)
+        layout.addView(etEmail)
+        layout.addView(codeRow)
+
+        btnSend.setOnClickListener {
+            val em = etEmail.text.toString().trim()
+            if (!em.contains("@")) {
+                Toast.makeText(ctx, "请输入有效的邮箱地址", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            btnSend.isEnabled = false
+            btnSend.text = "发送中…"
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                val res = SponsorManager.sendEmailVerifyCode(ctx.applicationContext, purpose = "bind", email = em)
+                withContext(Dispatchers.Main) {
+                    btnSend.isEnabled = true
+                    btnSend.text = "重新发送"
+                    res.onSuccess { masked ->
+                        Toast.makeText(ctx, "验证码已发至 ${masked.ifBlank { em }}，10 分钟内有效", Toast.LENGTH_LONG).show()
+                    }.onFailure { err ->
+                        Toast.makeText(ctx, err.message ?: "发送失败", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+
+        val hintMsg = if (acct.totalAmountFen > 0L) {
+            "已赞助账号强烈建议完成邮箱验证，保障忘记密码或换机时的权益找回安全。"
+        } else {
+            "验证邮箱后，忘记用户名或密码时可随时通过邮件自助找回。"
+        }
+        val builder = MaterialAlertDialogBuilder(ctx)
+            .setTitle("绑定并验证找回邮箱")
+            .setMessage(hintMsg)
+            .setView(layout)
+            .setPositiveButton("验证并绑定", null)
             .setNegativeButton(getString(R.string.common_cancel), null)
-            .show()
+
+        if (acct.totalAmountFen == 0L) {
+            builder.setNeutralButton("暂仅保存") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val res = SponsorManager.updateEmail(ctx.applicationContext, etEmail.text.toString())
+                    withContext(Dispatchers.Main) {
+                        res.onSuccess {
+                            if (_binding != null) refreshUi()
+                            Toast.makeText(ctx, "邮箱已保存（未验证）", Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                            Toast.makeText(ctx, err.message ?: "保存失败", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            val btnOk = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            btnOk.setOnClickListener {
+                val em = etEmail.text.toString().trim()
+                val code = etCode.text.toString().trim()
+                if (!em.contains("@") || code.length != 6) {
+                    Toast.makeText(ctx, "请填写邮箱与 6 位验证码", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                btnOk.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val res = SponsorManager.confirmEmailBinding(ctx.applicationContext, em, code)
+                    withContext(Dispatchers.Main) {
+                        btnOk.isEnabled = true
+                        res.onSuccess {
+                            dialog.dismiss()
+                            if (_binding != null) refreshUi()
+                            Toast.makeText(ctx, "✅ 找回邮箱验证并绑定成功！", Toast.LENGTH_LONG).show()
+                        }.onFailure { err ->
+                            Toast.makeText(ctx, err.message ?: "验证失败", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showProtectedChangeEmailStep1(acct: UserAccountState) {
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        val pad = (20 * d).toInt()
+        val layout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val codeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val etOldCode = EditText(ctx).apply {
+            hint = "原邮箱 6 位验证码"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_NUMBER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btnSendOld = Button(ctx).apply {
+            text = "发至原邮箱"
+            textSize = 12f
+        }
+        codeRow.addView(etOldCode)
+        codeRow.addView(btnSendOld)
+        layout.addView(codeRow)
+
+        btnSendOld.setOnClickListener {
+            btnSendOld.isEnabled = false
+            btnSendOld.text = "发送中…"
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                val res = SponsorManager.sendEmailVerifyCode(ctx.applicationContext, purpose = "change_old")
+                withContext(Dispatchers.Main) {
+                    btnSendOld.isEnabled = true
+                    btnSendOld.text = "重新发送"
+                    res.onSuccess { masked ->
+                        Toast.makeText(ctx, "安全验证码已发送至原邮箱 ${masked.ifBlank { acct.email }}", Toast.LENGTH_LONG).show()
+                    }.onFailure { err ->
+                        Toast.makeText(ctx, err.message ?: "发送失败", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle("更换邮箱 · 第 1 步（验证原邮箱）")
+            .setMessage("为保护已赞助账号安全，更换邮箱前需先验证当前绑定邮箱：${acct.email}")
+            .setView(layout)
+            .setPositiveButton("下一步", null)
+            .setNeutralButton("原邮箱不可用？申诉") { _, _ ->
+                showAccountAppealDialog(acct.appealEmail, acct.username)
+            }
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .create()
+
+        dialog.setOnShowListener {
+            val btnNext = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            btnNext.setOnClickListener {
+                val code = etOldCode.text.toString().trim()
+                if (code.length != 6) {
+                    Toast.makeText(ctx, "请输入 6 位验证码", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                btnNext.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val res = SponsorManager.verifyOldEmailCode(ctx.applicationContext, code)
+                    withContext(Dispatchers.Main) {
+                        btnNext.isEnabled = true
+                        res.onSuccess { ticket ->
+                            dialog.dismiss()
+                            showProtectedChangeEmailStep2(ticket)
+                        }.onFailure { err ->
+                            Toast.makeText(ctx, err.message ?: "原邮箱校验失败", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showProtectedChangeEmailStep2(changeTicket: String) {
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        val pad = (20 * d).toInt()
+        val layout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val etNewEmail = EditText(ctx).apply {
+            hint = "输入新的找回邮箱"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        val codeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val etNewCode = EditText(ctx).apply {
+            hint = "新邮箱 6 位验证码"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_NUMBER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btnSendNew = Button(ctx).apply {
+            text = "发至新邮箱"
+            textSize = 12f
+        }
+        codeRow.addView(etNewCode)
+        codeRow.addView(btnSendNew)
+        layout.addView(etNewEmail)
+        layout.addView(codeRow)
+
+        btnSendNew.setOnClickListener {
+            val em = etNewEmail.text.toString().trim()
+            if (!em.contains("@")) {
+                Toast.makeText(ctx, "请输入有效的新邮箱地址", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            btnSendNew.isEnabled = false
+            btnSendNew.text = "发送中…"
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                val res = SponsorManager.sendEmailVerifyCode(
+                    ctx.applicationContext,
+                    purpose = "change_new",
+                    email = em,
+                    changeTicket = changeTicket
+                )
+                withContext(Dispatchers.Main) {
+                    btnSendNew.isEnabled = true
+                    btnSendNew.text = "重新发送"
+                    res.onSuccess { masked ->
+                        Toast.makeText(ctx, "验证码已发至新邮箱 ${masked.ifBlank { em }}", Toast.LENGTH_LONG).show()
+                    }.onFailure { err ->
+                        Toast.makeText(ctx, err.message ?: "发送失败", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle("更换邮箱 · 第 2 步（验证新邮箱）")
+            .setMessage("原邮箱校验已通过，请验证新邮箱完成换绑。")
+            .setView(layout)
+            .setPositiveButton("确认换绑", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .create()
+
+        dialog.setOnShowListener {
+            val btnOk = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            btnOk.setOnClickListener {
+                val em = etNewEmail.text.toString().trim()
+                val code = etNewCode.text.toString().trim()
+                if (!em.contains("@") || code.length != 6) {
+                    Toast.makeText(ctx, "请填写新邮箱和 6 位验证码", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                btnOk.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val res = SponsorManager.confirmEmailBinding(ctx.applicationContext, em, code, changeTicket)
+                    withContext(Dispatchers.Main) {
+                        btnOk.isEnabled = true
+                        res.onSuccess {
+                            dialog.dismiss()
+                            if (_binding != null) refreshUi()
+                            Toast.makeText(ctx, "✅ 邮箱已安全换绑并验证！", Toast.LENGTH_LONG).show()
+                        }.onFailure { err ->
+                            Toast.makeText(ctx, err.message ?: "换绑失败", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun showEditNicknameDialog() {

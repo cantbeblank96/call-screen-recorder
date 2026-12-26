@@ -76,6 +76,10 @@ data class UserAccountState(
     val userId: Long,
     val username: String,
     val email: String,
+    val emailVerified: Boolean = false,
+    val needEmailVerifyPrompt: Boolean = false,
+    val appealEmail: String = "",
+    val smtpConfigured: Boolean = false,
     val nickname: String,
     val totalAmountFen: Long,
     val celebrationLevel: Int,
@@ -90,6 +94,16 @@ data class UserAccountState(
     val devices: List<BoundDevice>,
     val bonusGranted: Boolean = false,
     val bonusDays: Int = 0
+)
+
+data class PublicServerConfig(
+    val appealEmail: String = "",
+    val smtpConfigured: Boolean = false
+)
+
+data class RecoveryResetResult(
+    val username: String,
+    val usernames: List<String>
 )
 
 data class RemoteSponsorCard(
@@ -577,6 +591,10 @@ object SponsorManager {
             userId = json.optLong("user_id", 0L),
             username = json.optString("username", ""),
             email = json.optString("email", ""),
+            emailVerified = json.optBoolean("email_verified", false),
+            needEmailVerifyPrompt = json.optBoolean("need_email_verify_prompt", false),
+            appealEmail = json.optString("appeal_email", ""),
+            smtpConfigured = json.optBoolean("smtp_configured", false),
             nickname = json.optString("nickname", "热心朋友").ifBlank { "热心朋友" },
             totalAmountFen = totalFen,
             celebrationLevel = lvl,
@@ -690,6 +708,144 @@ object SponsorManager {
         val saved = resp.optString("email", email.trim())
         fetchMeAndSync(context)
         saved
+    }
+
+    private val weakPasswords = setOf(
+        "12345678", "123456789", "1234567890",
+        "password", "password1", "password123",
+        "qwerty123", "abc12345", "abc123456",
+        "a1234567", "a12345678", "admin123", "admin1234",
+        "00000000", "11111111"
+    )
+
+    /** Returns a friendly Chinese error message if invalid, or null if password is strong enough. */
+    fun validatePasswordStrength(password: String): String? {
+        if (password.length < 8 || password.length > 64) return "密码长度需为 8 ~ 64 位"
+        if (password.any { it.isWhitespace() }) return "密码不能包含空格"
+        val hasLetter = password.any { it in 'a'..'z' || it in 'A'..'Z' }
+        val hasDigit = password.any { it in '0'..'9' }
+        if (!hasLetter || !hasDigit) return "密码需同时包含至少 1 个字母和 1 个数字"
+        if (password.lowercase(Locale.US) in weakPasswords) return "该密码过于常见，请换一个更安全的组合"
+        return null
+    }
+
+    fun fetchPublicConfig(context: Context): PublicServerConfig {
+        return try {
+            val resp = getJson(context, "/api/public/config", requireAuth = false, timeoutMs = 4000)
+            PublicServerConfig(
+                appealEmail = resp.optString("appeal_email", ""),
+                smtpConfigured = resp.optBoolean("smtp_configured", false)
+            )
+        } catch (_: Throwable) {
+            val cached = getCachedAccount(context)
+            PublicServerConfig(
+                appealEmail = cached?.appealEmail ?: "",
+                smtpConfigured = cached?.smtpConfigured ?: false
+            )
+        }
+    }
+
+    fun sendRecoveryCode(context: Context, email: String): Result<String> = runCatching {
+        val resp = postJson(
+            context,
+            "/api/auth/recovery/send-code",
+            JSONObject().apply { put("email", email.trim()) },
+            requireAuth = false
+        )
+        resp.optString("message", "找回邮件已发送，请查收邮箱")
+    }
+
+    fun resetPasswordByEmail(
+        context: Context,
+        email: String,
+        code: String,
+        newPassword: String,
+        username: String? = null
+    ): Result<RecoveryResetResult> = runCatching {
+        val req = JSONObject().apply {
+            put("email", email.trim())
+            put("code", code.trim())
+            put("new_password", newPassword)
+            if (!username.isNullOrBlank()) put("username", username.trim())
+        }
+        val resp = postJson(context, "/api/auth/recovery/reset-password", req, requireAuth = false)
+        val arr = resp.optJSONArray("usernames")
+        val list = mutableListOf<String>()
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                arr.optString(i).takeIf { it.isNotBlank() }?.let { list.add(it) }
+            }
+        }
+        RecoveryResetResult(
+            username = resp.optString("username", ""),
+            usernames = list
+        )
+    }
+
+    fun sendEmailVerifyCode(
+        context: Context,
+        purpose: String,
+        email: String? = null,
+        changeTicket: String? = null
+    ): Result<String> = runCatching {
+        val req = JSONObject().apply {
+            put("purpose", purpose)
+            if (!email.isNullOrBlank()) put("email", email.trim())
+            if (!changeTicket.isNullOrBlank()) put("change_ticket", changeTicket.trim())
+        }
+        val resp = postJson(context, "/api/auth/email/send-code", req, requireAuth = true)
+        resp.optString("masked_email", "")
+    }
+
+    fun verifyOldEmailCode(context: Context, code: String): Result<String> = runCatching {
+        val req = JSONObject().apply { put("code", code.trim()) }
+        val resp = postJson(context, "/api/auth/email/verify-old", req, requireAuth = true)
+        resp.optString("change_ticket", "").also {
+            require(it.isNotBlank()) { "原邮箱校验凭证生成失败" }
+        }
+    }
+
+    fun confirmEmailBinding(
+        context: Context,
+        email: String,
+        code: String,
+        changeTicket: String? = null
+    ): Result<UserAccountState> = runCatching {
+        val req = JSONObject().apply {
+            put("email", email.trim())
+            put("code", code.trim())
+            put("device_hash", getAnonymousDeviceHash(context))
+            if (!changeTicket.isNullOrBlank()) put("change_ticket", changeTicket.trim())
+        }
+        val resp = postJson(context, "/api/auth/email/confirm", req, requireAuth = true)
+        persistAccountAndLicense(context, resp)
+    }
+
+    fun fetchSponsorMessages(context: Context, limit: Int = 30): List<SponsorMessageItem> {
+        if (getServerBaseUrl(context).isEmpty()) return emptyList()
+        return try {
+            val resp = getJson(context, "/api/sponsor/messages?limit=$limit", requireAuth = false, timeoutMs = 4000)
+            val arr = resp.optJSONArray("messages") ?: return emptyList()
+            val out = mutableListOf<SponsorMessageItem>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val content = o.optString("content", "").trim()
+                if (content.isNotEmpty()) {
+                    out.add(
+                        SponsorMessageItem(
+                            id = o.optLong("id", i.toLong()),
+                            amountYuan = o.optDouble("amount_yuan", 1.0),
+                            senderLabel = o.optString("sender_label", "热心赞助者"),
+                            content = content,
+                            createdAt = o.optLong("created_at", 0L)
+                        )
+                    )
+                }
+            }
+            out
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
     // -----------------------------------------------------------------------
