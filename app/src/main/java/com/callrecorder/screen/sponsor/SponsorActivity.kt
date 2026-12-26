@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -500,6 +501,26 @@ class SponsorActivity : AppCompatActivity() {
             setTextColor(0xFF059669.toInt())
         }
         row.addView(tvRank)
+        if (entry.avatarUrl.isNotBlank()) {
+            val sizePx = (34 * d).toInt()
+            val iv = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                    marginStart = (6 * d).toInt()
+                }
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                visibility = View.GONE
+            }
+            row.addView(iv)
+            lifecycleScope.launch(Dispatchers.IO) {
+                val bmp = AvatarHelper.loadCircularAvatar(applicationContext, entry.avatarUrl)
+                withContext(Dispatchers.Main) {
+                    if (!isDestroyed && bmp != null) {
+                        iv.setImageBitmap(bmp)
+                        iv.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
         row.addView(tvName)
         row.addView(tvAmount)
         return row

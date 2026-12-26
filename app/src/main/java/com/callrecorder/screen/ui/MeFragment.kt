@@ -20,6 +20,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -27,6 +28,7 @@ import com.callrecorder.screen.BuildConfig
 import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.FragmentMeBinding
 import com.callrecorder.screen.guide.DeviceGuideActivity
+import com.callrecorder.screen.sponsor.AvatarHelper
 import com.callrecorder.screen.sponsor.BoundDevice
 import com.callrecorder.screen.sponsor.FeedbackStore
 import com.callrecorder.screen.sponsor.SavedAccount
@@ -57,6 +59,32 @@ class MeFragment : Fragment() {
 
     private var demoExpanded: Boolean = false
     private var aboutExpanded: Boolean = false
+    private var lastLoadedAvatarUrl: String = ""
+
+    private val pickAvatarLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null || _binding == null) return@registerForActivityResult
+        val ctx = requireContext()
+        Toast.makeText(ctx, "正在处理并上传头像…", Toast.LENGTH_SHORT).show()
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            val jpeg = AvatarHelper.prepareSquareAvatarJpeg(ctx.applicationContext, uri)
+            if (jpeg == null) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(ctx, "无法读取所选图片，请换一张重试", Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
+            val res = SponsorManager.uploadAvatar(ctx.applicationContext, jpeg)
+            withContext(Dispatchers.Main) {
+                res.onSuccess {
+                    lastLoadedAvatarUrl = ""
+                    if (_binding != null) refreshUi()
+                    Toast.makeText(ctx, "✅ 自定义头像已更新！", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(ctx, err.message ?: "头像上传失败", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -112,6 +140,29 @@ class MeFragment : Fragment() {
             supporter.totalAmountFen >= 100L -> "🍬"
             loggedIn -> "🎉"
             else -> "🎙️"
+        }
+
+        val canCustomAvatar = loggedIn && acct != null && acct.totalAmountFen > 0L
+        binding.tvMeAvatarEditBadge.visibility = if (canCustomAvatar) View.VISIBLE else View.GONE
+        val avatarUrl = if (loggedIn) (acct?.avatarUrl ?: "") else ""
+        if (avatarUrl.isNotBlank()) {
+            if (avatarUrl != lastLoadedAvatarUrl || binding.ivMeAvatar.visibility != View.VISIBLE) {
+                lastLoadedAvatarUrl = avatarUrl
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val bmp = AvatarHelper.loadCircularAvatar(ctx.applicationContext, avatarUrl)
+                    withContext(Dispatchers.Main) {
+                        if (_binding != null && bmp != null && SponsorManager.getCachedAccount(ctx)?.avatarUrl == avatarUrl) {
+                            binding.ivMeAvatar.setImageBitmap(bmp)
+                            binding.ivMeAvatar.visibility = View.VISIBLE
+                            binding.tvMeAvatar.visibility = View.GONE
+                        }
+                    }
+                }
+            }
+        } else {
+            lastLoadedAvatarUrl = ""
+            binding.ivMeAvatar.visibility = View.GONE
+            binding.tvMeAvatar.visibility = View.VISIBLE
         }
 
         if (loggedIn && acct != null) {
@@ -303,6 +354,7 @@ class MeFragment : Fragment() {
                 .show()
         }
 
+        binding.layoutMeAvatarWrap.setOnClickListener { onAvatarClicked() }
         binding.btnMeEditNickname.setOnClickListener { showEditNicknameDialog() }
         binding.btnMeEditEmail.setOnClickListener { showEditEmailDialog() }
         binding.btnMeVerifyEmailPrompt.setOnClickListener { showEditEmailDialog() }
@@ -1178,6 +1230,53 @@ class MeFragment : Fragment() {
             }
         }
         dialog.show()
+    }
+
+    private fun onAvatarClicked() {
+        val ctx = requireContext()
+        if (!SponsorManager.isLoggedIn(ctx)) {
+            Toast.makeText(ctx, "登录并赞助任意金额即可自定义专属头像", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val acct = SponsorManager.getCachedAccount(ctx) ?: return
+        if (acct.totalAmountFen <= 0L) {
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle("自定义专属头像")
+                .setMessage("赞助任意金额（¥1 请吃颗糖起）即可解锁自定义头像，头像会同步展示在「我的」与赞助排行榜上。")
+                .setPositiveButton("去赞助") { _, _ ->
+                    startActivity(Intent(ctx, SponsorActivity::class.java))
+                }
+                .setNegativeButton(getString(R.string.common_cancel), null)
+                .show()
+            return
+        }
+        val options = if (acct.avatarUrl.isNotBlank()) {
+            arrayOf("📷 从相册选择新头像", "🔄 恢复默认勋章头像")
+        } else {
+            arrayOf("📷 从相册选择头像")
+        }
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("自定义头像")
+            .setItems(options) { _, which ->
+                if (which == 0) {
+                    pickAvatarLauncher.launch("image/*")
+                } else {
+                    viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                        val res = SponsorManager.resetAvatar(ctx.applicationContext)
+                        withContext(Dispatchers.Main) {
+                            res.onSuccess {
+                                lastLoadedAvatarUrl = ""
+                                if (_binding != null) refreshUi()
+                                Toast.makeText(ctx, "已恢复默认勋章头像", Toast.LENGTH_SHORT).show()
+                            }.onFailure { err ->
+                                Toast.makeText(ctx, err.message ?: "重置失败", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .show()
     }
 
     private fun showEditNicknameDialog() {

@@ -38,7 +38,8 @@ data class LeaderboardEntry(
     val totalAmountYuan: Double,
     val totalAmountFen: Long,
     val level: Int,
-    val levelTitle: String
+    val levelTitle: String,
+    val avatarUrl: String = ""
 )
 
 data class LeaderboardResponse(
@@ -81,6 +82,7 @@ data class UserAccountState(
     val appealEmail: String = "",
     val smtpConfigured: Boolean = false,
     val nickname: String,
+    val avatarUrl: String = "",
     val totalAmountFen: Long,
     val celebrationLevel: Int,
     val levelTitle: String,
@@ -596,6 +598,7 @@ object SponsorManager {
             appealEmail = json.optString("appeal_email", ""),
             smtpConfigured = json.optBoolean("smtp_configured", false),
             nickname = json.optString("nickname", "热心朋友").ifBlank { "热心朋友" },
+            avatarUrl = json.optString("avatar_url", ""),
             totalAmountFen = totalFen,
             celebrationLevel = lvl,
             levelTitle = json.optString("level_title", levelTitle(lvl)),
@@ -708,6 +711,39 @@ object SponsorManager {
         val saved = resp.optString("email", email.trim())
         fetchMeAndSync(context)
         saved
+    }
+
+    fun uploadAvatar(context: Context, imageBytes: ByteArray): Result<UserAccountState> = runCatching {
+        val b64 = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
+        val req = JSONObject().apply {
+            put("avatar_b64", b64)
+            put("device_hash", getAnonymousDeviceHash(context))
+        }
+        val resp = postJson(context, "/api/sponsor/avatar", req, requireAuth = true)
+        persistAccountAndLicense(context, resp)
+    }
+
+    fun resetAvatar(context: Context): Result<UserAccountState> = runCatching {
+        val token = getSessionToken(context)
+        require(!token.isNullOrEmpty()) { "请先登录账号" }
+        val baseUrl = EndpointResolver.resolveActiveEndpoint(context, forceRefresh = false)
+        require(baseUrl.isNotEmpty()) { "暂时无法连接服务器，请检查网络" }
+        val dh = getAnonymousDeviceHash(context)
+        val conn = (URL("$baseUrl/api/sponsor/avatar?device_hash=$dh").openConnection() as HttpURLConnection).apply {
+            requestMethod = "DELETE"
+            connectTimeout = 6000
+            readTimeout = 6000
+            setRequestProperty("Authorization", "Bearer $token")
+        }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val respText = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
+        conn.disconnect()
+        if (code !in 200..299) {
+            val detail = runCatching { JSONObject(respText).optString("detail") }.getOrNull()
+            error(detail?.takeIf { it.isNotBlank() } ?: "重置头像失败（HTTP $code）")
+        }
+        persistAccountAndLicense(context, JSONObject(respText))
     }
 
     private val weakPasswords = setOf(
@@ -865,7 +901,8 @@ object SponsorManager {
                     totalAmountYuan = o.optDouble("total_amount_yuan", fen / 100.0),
                     totalAmountFen = fen,
                     level = lvl,
-                    levelTitle = o.optString("level_title", levelTitle(lvl))
+                    levelTitle = o.optString("level_title", levelTitle(lvl)),
+                    avatarUrl = o.optString("avatar_url", "")
                 )
             )
         }
