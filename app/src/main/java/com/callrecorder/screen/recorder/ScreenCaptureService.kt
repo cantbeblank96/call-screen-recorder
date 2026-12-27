@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -18,6 +19,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.widget.Toast
@@ -107,6 +109,27 @@ class ScreenCaptureService : Service() {
     private var isMonitoringActive = false
     @Volatile
     private var isSessionRecording = false
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    private fun acquireMonitorWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) return
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CallScreenRecorder:CallMonitor").apply {
+                setReferenceCounted(false)
+                acquire(12 * 60 * 60 * 1000L) // up to 12h standby safety cap
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun releaseMonitorWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Throwable) {
+        }
+        wakeLock = null
+    }
     private var activeTriggerMode: TriggerMode = TriggerMode.MANUAL
     private var currentMode: RecordMode = RecordMode.PLAN_B_SHIZUKU_REALTIME
     private var currentOutputFile: File? = null
@@ -162,6 +185,7 @@ class ScreenCaptureService : Service() {
         isSessionRecording = false
         monitorJob?.cancel()
         timerJob?.cancel()
+        releaseMonitorWakeLock()
         mainHandler.post {
             floatingOverlay?.hide()
             floatingOverlay = null
@@ -246,6 +270,7 @@ class ScreenCaptureService : Service() {
         if (activeTriggerMode == TriggerMode.MANUAL) activeTriggerMode = TriggerMode.AUTO_FULL
 
         isMonitoringActive = true
+        acquireMonitorWakeLock()
         val scopeLabel = if (AppSettings.getAutoCallScope(this) == AutoCallScope.WECHAT_ONLY) "微信通话" else "语音通话"
         val modeDesc = if (activeTriggerMode == TriggerMode.REPLAY_BUFFER) {
             "回溯 ${AppSettings.getReplayMinutes(this)} 分钟"
@@ -271,6 +296,8 @@ class ScreenCaptureService : Service() {
         monitorJob = scope.launch {
             var activeStreak = 0
             var idleStreak = 0
+            var startRetryCount = 0
+            var nextRetryAllowedMs = 0L
             val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
             while (isActive && isMonitoringActive) {
@@ -280,17 +307,32 @@ class ScreenCaptureService : Service() {
                 if (!isSessionRecording) {
                     if (inCall) {
                         activeStreak++
-                        if (activeStreak >= 2) { // ~2s debounce to confirm real call
-                            activeStreak = 0
+                        val nowMs = System.currentTimeMillis()
+                        if (activeStreak >= 2 && nowMs >= nextRetryAllowedMs) { // ~2s debounce to confirm real call
                             idleStreak = 0
                             val isReplay = activeTriggerMode == TriggerMode.REPLAY_BUFFER
-                            beginRecordingSession(projection, isReplay = isReplay, autoTriggered = true)
+                            val ok = beginRecordingSession(projection, isReplay = isReplay, autoTriggered = true)
+                            if (ok) {
+                                activeStreak = 0
+                                startRetryCount = 0
+                            } else {
+                                startRetryCount++
+                                if (startRetryCount <= 3) {
+                                    // Transient mic handoff race right as WeChat picks up -> retry in 1.5s
+                                    nextRetryAllowedMs = nowMs + 1500L
+                                } else {
+                                    activeStreak = 0
+                                    nextRetryAllowedMs = nowMs + 10_000L
+                                    showToast("检测到通话但启动录屏失败，请检查 Shizuku 是否正在运行")
+                                }
+                            }
                         }
                     } else {
                         activeStreak = 0
+                        startRetryCount = 0
                     }
                 } else {
-                    // Once recording started, keep recording while AudioManager stays in MODE_IN_COMMUNICATION
+                    // Once recording started, keep recording while call audio stays active
                     // even if the user minimizes WeChat to browse other apps!
                     val stillInComm = checkIsCallStillOngoing(audioManager)
                     if (!stillInComm) {
@@ -320,23 +362,50 @@ class ScreenCaptureService : Service() {
             try {
                 val svc = ShizukuManager.getOrBindService(applicationContext)
                 if (svc != null) {
-                    return svc.isCallActive(weChatOnly)
+                    if (svc.isCallActive(weChatOnly)) return true
+                    // If weChatOnly=true and Shizuku explicitly confirmed another app owns the call, do not false-trigger.
+                    // For weChatOnly=false, still allow local AudioManager fallback below in case shell context was null.
+                    if (weChatOnly) return false
                 }
             } catch (_: Throwable) {
             }
         }
         val m = localAudioManager.mode
-        return m == AudioManager.MODE_IN_COMMUNICATION || (!weChatOnly && m == AudioManager.MODE_IN_CALL)
+        if (m == AudioManager.MODE_IN_COMMUNICATION || (!weChatOnly && m == AudioManager.MODE_IN_CALL)) {
+            return true
+        }
+        return try {
+            localAudioManager.activePlaybackConfigurations.any {
+                val u = it.audioAttributes.usage
+                u == AudioAttributes.USAGE_VOICE_COMMUNICATION ||
+                    u == AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING
+            }
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private suspend fun checkIsCallStillOngoing(localAudioManager: AudioManager): Boolean {
         val m = localAudioManager.mode
         if (m == AudioManager.MODE_IN_COMMUNICATION || m == AudioManager.MODE_IN_CALL) return true
+        val localVoip = try {
+            localAudioManager.activePlaybackConfigurations.any {
+                val u = it.audioAttributes.usage
+                u == AudioAttributes.USAGE_VOICE_COMMUNICATION ||
+                    u == AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING
+            }
+        } catch (_: Throwable) {
+            false
+        }
+        if (localVoip) return true
         if (ShizukuManager.isPermissionGranted()) {
             try {
                 val svc = ShizukuManager.getOrBindService(applicationContext)
-                val sm = svc?.audioMode ?: AudioManager.MODE_NORMAL
-                if (sm == AudioManager.MODE_IN_COMMUNICATION || sm == AudioManager.MODE_IN_CALL) return true
+                if (svc != null) {
+                    if (svc.isCallActive(false)) return true
+                    val sm = svc.audioMode
+                    if (sm == AudioManager.MODE_IN_COMMUNICATION || sm == AudioManager.MODE_IN_CALL) return true
+                }
             } catch (_: Throwable) {
             }
         }
@@ -629,6 +698,7 @@ class ScreenCaptureService : Service() {
         isMonitoringActive = false
         monitorJob?.cancel()
         monitorJob = null
+        releaseMonitorWakeLock()
 
         endRecordingSession(saveOutput = saveOutput)
         releaseProjection()

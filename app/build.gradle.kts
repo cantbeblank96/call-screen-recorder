@@ -18,8 +18,8 @@ android {
         applicationId = "com.callrecorder.screen"
         minSdk = 29
         targetSdk = 35
-        versionCode = 24
-        versionName = "1.5.2"
+        versionCode = 25
+        versionName = "1.5.3"
     }
 
     signingConfigs {

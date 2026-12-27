@@ -7,6 +7,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.Process
@@ -261,20 +262,39 @@ class ShizukuAudioService : IShizukuAudioService.Stub() {
             val ctx = ShellContextHelper.createShellContext() ?: return false
             val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
 
-            val inCommMode = am.mode == AudioManager.MODE_IN_COMMUNICATION ||
-                (!weChatOnly && am.mode == AudioManager.MODE_IN_CALL)
+            val mode = am.mode
+            val inCommMode = mode == AudioManager.MODE_IN_COMMUNICATION ||
+                (!weChatOnly && mode == AudioManager.MODE_IN_CALL)
+
             val hasVoipPlayback = try {
                 am.activePlaybackConfigurations.any {
-                    it.audioAttributes.usage == AudioAttributes.USAGE_VOICE_COMMUNICATION
+                    val u = it.audioAttributes.usage
+                    u == AudioAttributes.USAGE_VOICE_COMMUNICATION ||
+                        u == AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING
                 }
             } catch (_: Throwable) {
                 false
             }
-            if (!inCommMode && !hasVoipPlayback) return false
 
+            val hasVoipRecording = try {
+                am.activeRecordingConfigurations.any {
+                    val src = it.clientAudioSource
+                    src == MediaRecorder.AudioSource.VOICE_COMMUNICATION ||
+                        (!weChatOnly && src == MediaRecorder.AudioSource.VOICE_CALL)
+                }
+            } catch (_: Throwable) {
+                false
+            }
+
+            if (!inCommMode && !hasVoipPlayback && !hasVoipRecording) return false
             if (!weChatOnly) return true
 
-            // Check whether com.tencent.mm is in recent/top tasks or has an active VoIP foreground/service
+            // Primary ground truth on Honor/Huawei/Android 12+: inspect `dumpsys audio`
+            // Mode owner & active recording clients (works even when answered via floating banner or lockscreen!)
+            val audioDumpVerdict = checkWeChatAudioOwnerViaDumpsys()
+            if (audioDumpVerdict != null) return audioDumpVerdict
+
+            // Fallback: ActivityManager top tasks / foreground service process
             val actMgr = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             if (actMgr != null) {
                 try {
@@ -299,6 +319,58 @@ class ShizukuAudioService : IShizukuAudioService.Stub() {
             false
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    /**
+     * Queries `dumpsys audio` from UID 2000 shell to identify the exact package owning
+     * MODE_IN_COMMUNICATION or active VOICE_COMMUNICATION recording.
+     * Returns true if com.tencent.mm owns it, false if another explicit package owns it,
+     * or null if inconclusive (falling back to ActivityManager).
+     */
+    private fun checkWeChatAudioOwnerViaDumpsys(): Boolean? {
+        return try {
+            val proc = ProcessBuilder("dumpsys", "audio")
+                .redirectErrorStream(true)
+                .start()
+            val text = proc.inputStream.bufferedReader().use { reader ->
+                val sb = StringBuilder()
+                var lines = 0
+                while (lines < 520) {
+                    val line = reader.readLine() ?: break
+                    sb.append(line).append('\n')
+                    lines++
+                }
+                sb.toString()
+            }
+            try { proc.destroy() } catch (_: Throwable) {}
+
+            // 1. Check "Mode owner:" block (most authoritative on Android 11-15 / MagicUI)
+            val ownerIdx = text.indexOf("- Mode owner:")
+            if (ownerIdx >= 0) {
+                val snippet = text.substring(ownerIdx, minOf(text.length, ownerIdx + 240))
+                val stackIdx = snippet.indexOf("- Mode owner stack:")
+                val ownerBlock = if (stackIdx > 0) snippet.substring(0, stackIdx) else snippet
+                if (ownerBlock.contains("com.tencent.mm")) return true
+                // If an explicit non-WeChat package owns MODE_IN_COMMUNICATION, respect weChatOnly=true
+                val hasExplicitOther = Regex("package=([a-zA-Z0-9_.]+)").find(ownerBlock)?.groupValues?.getOrNull(1)
+                if (!hasExplicitOther.isNullOrBlank() && hasExplicitOther != "com.tencent.mm") {
+                    return false
+                }
+            }
+
+            // 2. Check active RecordingActivityMonitor clients block for com.tencent.mm
+            val recIdx = text.indexOf("RecordActivityMonitor")
+                .takeIf { it >= 0 } ?: text.indexOf("RecordingActivityMonitor")
+            if (recIdx >= 0) {
+                val recBlock = text.substring(recIdx, minOf(text.length, recIdx + 1200))
+                if (recBlock.contains("com.tencent.mm") && recBlock.contains("VOICE_COMMUNICATION")) {
+                    return true
+                }
+            }
+            null
+        } catch (_: Throwable) {
+            null
         }
     }
 
