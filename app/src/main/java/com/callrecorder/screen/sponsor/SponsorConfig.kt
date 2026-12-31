@@ -19,9 +19,8 @@ object SponsorConfig {
     const val PUBLIC_KEY_SPKI_B64: String =
         "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBZw7Q+6ENwmNSG1wqoXKR/J5XVJt/VgK009QYH0MfA0YwR50PTethPKUs2dtBMSmYOnsdm/6shcf4F99cxdayg=="
 
-    // Built-in priority endpoint list: direct backend first, official HTTPS domain second.
+    // Built-in priority endpoint list: official HTTPS domain (post-ICP & MPS filing).
     val BUILTIN_ENDPOINTS: List<String> = listOf(
-        "http://119.29.41.11:8787",
         "https://csr-api.kevinhsu.cn"
     )
 
