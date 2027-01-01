@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.callrecorder.screen.R
+import com.callrecorder.screen.i18n.tr
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
@@ -40,9 +41,17 @@ object SponsorSplashDialog {
         val btnContinue = view.findViewById<MaterialButton>(R.id.btnSplashContinue)
 
         tvProgress.text = if (isPreview) {
-            "预览 · 每月最多展示 ${card.monthlyCap} 次"
+            context.tr(
+                "预览 · 每月最多展示 ${card.monthlyCap} 次",
+                "Preview · Max ${card.monthlyCap}/month",
+                "預覽 · 每月最多顯示 ${card.monthlyCap} 次"
+            )
         } else {
-            "本月提示 $currentViewNumber / ${card.monthlyCap} · 满 ${card.monthlyCap} 次本月不再打扰"
+            context.tr(
+                "本月提示 $currentViewNumber / ${card.monthlyCap} · 满 ${card.monthlyCap} 次本月不再打扰",
+                "Prompt $currentViewNumber / ${card.monthlyCap} this month · Max ${card.monthlyCap}/month",
+                "本月提示 $currentViewNumber / ${card.monthlyCap} · 滿 ${card.monthlyCap} 次本月不再打擾"
+            )
         }
         tvTitle.text = card.title
         tvBody.text = card.body
@@ -51,7 +60,11 @@ object SponsorSplashDialog {
         // Populate Top-3 Leaderboard & supporter counter if available
         if (card.totalSupporters > 0 || card.topSponsors.isNotEmpty()) {
             cardLeaderboard.visibility = View.VISIBLE
-            tvSupporterCount.text = "🏆 赞助榜 · ${card.totalSupporters} 人支持"
+            tvSupporterCount.text = context.tr(
+                "🏆 赞助榜 · ${card.totalSupporters} 人支持",
+                "🏆 Leaderboard · ${card.totalSupporters} supporters",
+                "🏆 贊助榜 · ${card.totalSupporters} 人支持"
+            )
             containerTop.removeAllViews()
             card.topSponsors.take(3).forEach { entry ->
                 val medal = when (entry.rank) {
@@ -60,8 +73,9 @@ object SponsorSplashDialog {
                     3 -> "🥉"
                     else -> "#${entry.rank}"
                 }
+                val levelLabel = SponsorManager.levelTitle(context, entry.level)
                 val row = TextView(context).apply {
-                    text = "$medal  ${entry.nickname} · ${entry.levelTitle}  ${SponsorManager.formatYuan(entry.totalAmountFen)}"
+                    text = "$medal  ${entry.nickname} · $levelLabel  ${SponsorManager.formatYuan(entry.totalAmountFen)}"
                     textSize = 12.5f
                     setPadding(0, 4, 0, 4)
                 }
@@ -127,7 +141,11 @@ object SponsorSplashDialog {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             context.startActivity(intent)
         } catch (_: Throwable) {
-            Toast.makeText(context, "未找到可用的浏览器", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                context.tr("未找到可用的浏览器", "No browser app found", "找不到可用的瀏覽器"),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 }

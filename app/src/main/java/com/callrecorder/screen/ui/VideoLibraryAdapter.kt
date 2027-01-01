@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.ItemDateHeaderBinding
 import com.callrecorder.screen.databinding.ItemVideoCardBinding
+import com.callrecorder.screen.i18n.tr
 import com.callrecorder.screen.recorder.NodeOpType
 import com.callrecorder.screen.recorder.VideoGroup
 import com.callrecorder.screen.recorder.VideoNode
@@ -152,7 +153,12 @@ class VideoLibraryAdapter(
     inner class DateHeaderVH(private val b: ItemDateHeaderBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(row: LibraryListRow.DateHeader) {
             b.tvDateHeaderTitle.text = row.label
-            b.tvDateHeaderMeta.text = "${row.groupCount} 组 · %.1f MB".format(row.totalMb)
+            val enCount = if (row.groupCount == 1) "1 group" else "${row.groupCount} groups"
+            b.tvDateHeaderMeta.text = context.tr(
+                "${row.groupCount} 组 · %.1f MB",
+                "$enCount · %.1f MB",
+                "${row.groupCount} 組 · %.1f MB"
+            ).format(row.totalMb)
         }
     }
 
@@ -166,7 +172,7 @@ class VideoLibraryAdapter(
             val isExpanded = !isMultiSelectMode && (expandedGroupRootId == root.nodeId)
 
             b.tvVideoTitle.text = if (root.isEmptyNode) {
-                "[空根节点] ${root.displayName}"
+                context.tr("[空根节点] ${root.displayName}", "[Empty Root] ${root.displayName}", "[空根節點] ${root.displayName}")
             } else {
                 root.displayName
             }
@@ -187,17 +193,25 @@ class VideoLibraryAdapter(
 
             // Derivative group badge (NO technical Plan A / Shizuku labels!)
             if (isMultiNodeGroup) {
-                val ops = group.flatNodes.drop(1).map { it.opType.badgeLabel }.distinct().joinToString("/")
+                val ops = group.flatNodes.drop(1).map { it.opType.localizedLabel(context) }.distinct().joinToString("/")
                 val badgeText = when {
-                    root.isEmptyNode && group.totalNodeCount == 1 -> "⬜ 空节点 · 可移除"
-                    root.isEmptyNode -> "🌳 ${group.totalNodeCount} 个版本 · 原片已删"
-                    else -> "🌳 ${group.totalNodeCount} 个版本 · $ops"
+                    root.isEmptyNode && group.totalNodeCount == 1 -> context.tr("⬜ 空节点 · 可移除", "⬜ Empty · Removable", "⬜ 空節點 · 可移除")
+                    root.isEmptyNode -> context.tr(
+                        "🌳 ${group.totalNodeCount} 个版本 · 原片已删",
+                        "🌳 ${group.totalNodeCount} versions · Original deleted",
+                        "🌳 ${group.totalNodeCount} 個版本 · 原片已刪"
+                    )
+                    else -> context.tr(
+                        "🌳 ${group.totalNodeCount} 个版本 · $ops",
+                        "🌳 ${group.totalNodeCount} versions · $ops",
+                        "🌳 ${group.totalNodeCount} 個版本 · $ops"
+                    )
                 }
                 b.tvGroupBadge.text = badgeText
                 b.tvGroupBadge.setTextColor(if (root.isEmptyNode) Color.parseColor("#B45309") else Color.parseColor("#2563EB"))
                 b.tvGroupBadge.visibility = View.VISIBLE
             } else if (root.opType != NodeOpType.ORIGINAL) {
-                b.tvGroupBadge.text = "${opEmoji(root.opType)} ${root.opType.badgeLabel}${if (root.opDetail.isNotEmpty()) " · ${root.opDetail}" else ""}"
+                b.tvGroupBadge.text = "${opEmoji(root.opType)} ${root.opType.localizedLabel(context)}${if (root.opDetail.isNotEmpty()) " · ${root.opDetail}" else ""}"
                 b.tvGroupBadge.setTextColor(Color.parseColor("#2563EB"))
                 b.tvGroupBadge.visibility = View.VISIBLE
             } else {
@@ -264,9 +278,17 @@ class VideoLibraryAdapter(
             } else if (isExpanded) {
                 b.layoutCardActions.visibility = View.GONE
                 b.layoutGroupTreePanel.visibility = View.VISIBLE
-                b.tvTreePanelTitle.text = "${group.totalNodeCount} 个版本 · ${group.maxDepth + 1} 层"
+                b.tvTreePanelTitle.text = context.tr(
+                    "${group.totalNodeCount} 个版本 · ${group.maxDepth + 1} 层",
+                    "${group.totalNodeCount} versions · ${group.maxDepth + 1} levels",
+                    "${group.totalNodeCount} 個版本 · ${group.maxDepth + 1} 層"
+                )
                 b.btnOpenTreeCanvas.setOnClickListener { onOpenTreeCanvas(group) }
-                b.btnToggleTreeListMode.text = if (showTreeStructure) "🌳 树状" else "📋 列表"
+                b.btnToggleTreeListMode.text = if (showTreeStructure) {
+                    context.tr("🌳 树状", "🌳 Tree", "🌳 樹狀")
+                } else {
+                    context.tr("📋 列表", "📋 List", "📋 清單")
+                }
                 b.btnToggleTreeListMode.setOnClickListener {
                     showTreeStructure = !showTreeStructure
                     notifyDataSetChanged()
@@ -334,7 +356,11 @@ class VideoLibraryAdapter(
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
 
-                val badge = if (node.isEmptyNode) "⬜ 空节点" else "${opEmoji(node.opType)} ${node.opType.badgeLabel}"
+                val badge = if (node.isEmptyNode) {
+                    context.tr("⬜ 空节点", "⬜ Empty", "⬜ 空節點")
+                } else {
+                    "${opEmoji(node.opType)} ${node.opType.localizedLabel(context)}"
+                }
                 val titleLine = TextView(context).apply {
                     text = "[$badge] ${node.displayName}"
                     textSize = 12.5f
@@ -345,9 +371,14 @@ class VideoLibraryAdapter(
 
                 val subText = if (node.isEmptyNode) {
                     if (entry.childCount > 0) {
-                        "原文件已删 · ${entry.childCount} 个子版本"
+                        val enKids = if (entry.childCount == 1) "1 child" else "${entry.childCount} children"
+                        context.tr(
+                            "原文件已删 · ${entry.childCount} 个子版本",
+                            "Original deleted · $enKids",
+                            "原檔案已刪 · ${entry.childCount} 個子版本"
+                        )
                     } else {
-                        "原文件已删 · 可移除"
+                        context.tr("原文件已删 · 可移除", "Original deleted · Removable", "原檔案已刪 · 可移除")
                     }
                 } else {
                     val mb = node.sizeBytes / (1024.0 * 1024.0)
@@ -369,7 +400,7 @@ class VideoLibraryAdapter(
                 if (node.isEmptyNode) {
                     if (entry.childCount == 0) {
                         val btnPurge = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                            text = "移除"
+                            text = context.tr("移除", "Remove", "移除")
                             textSize = 10.5f
                             setTextColor(Color.parseColor("#DC2626"))
                             minWidth = 0
@@ -401,7 +432,7 @@ class VideoLibraryAdapter(
                     }
                 } else {
                     val btnPlaySmall = MaterialButton(context).apply {
-                        text = "播放"
+                        text = context.tr("播放", "Play", "播放")
                         textSize = 10.5f
                         minWidth = 0
                         minHeight = 0
@@ -414,7 +445,7 @@ class VideoLibraryAdapter(
                         setOnClickListener { onPlayNode(node) }
                     }
                     val btnNodeMore = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                        text = "操作"
+                        text = context.tr("操作", "More", "操作")
                         textSize = 10.5f
                         minWidth = 0
                         minHeight = 0

@@ -63,7 +63,7 @@
                             android:layout_width="52dp"
                             android:layout_height="52dp"
                             android:layout_gravity="center"
-                            android:contentDescription="自定义头像"
+                            android:contentDescription="@string/me_custom_avatar_desc"
                             android:scaleType="centerCrop"
                             android:visibility="gone" />
 
@@ -90,7 +90,7 @@
                             android:id="@+id/tvMeNickname"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="未登录"
+                            android:text="@string/me_logged_out"
                             android:textSize="16.5sp"
                             android:textStyle="bold" />
 
@@ -134,7 +134,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:singleLine="true"
-                        android:text="🎁 注册送30天"
+                        android:text="@string/me_register_bonus_btn"
                         android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -150,7 +150,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:singleLine="true"
-                        android:text="登录"
+                        android:text="@string/me_login_btn"
                         android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -167,7 +167,7 @@
                         android:paddingStart="6dp"
                         android:paddingEnd="6dp"
                         android:singleLine="true"
-                        android:text="⚡ 切换"
+                        android:text="@string/me_quick_switch_btn"
                         android:textSize="12sp"
                         android:visibility="gone" />
                 </LinearLayout>
@@ -212,7 +212,7 @@
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
                         android:singleLine="true"
-                        android:text="邮箱"
+                        android:text="@string/me_email_btn"
                         android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -229,7 +229,7 @@
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
                         android:singleLine="true"
-                        android:text="切换"
+                        android:text="@string/me_switch_btn"
                         android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -245,7 +245,7 @@
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
                         android:singleLine="true"
-                        android:text="退出"
+                        android:text="@string/me_logout_btn"
                         android:textSize="11sp" />
                 </LinearLayout>
 
@@ -257,7 +257,7 @@
                     android:layout_marginTop="8dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:text="🛡️ 已赞助账号 · 去验证找回邮箱"
+                    android:text="@string/me_verify_email_prompt_btn"
                     android:textColor="#B45309"
                     android:textSize="12sp"
                     android:visibility="gone"
@@ -290,7 +290,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="📱 我的设备"
+                        android:text="@string/me_devices_title"
                         android:textSize="15sp"
                         android:textStyle="bold" />
 
@@ -306,7 +306,7 @@
                         android:paddingStart="10dp"
                         android:paddingEnd="10dp"
                         android:singleLine="true"
-                        android:text="同步"
+                        android:text="@string/me_sync_btn"
                         android:textSize="11sp" />
                 </LinearLayout>
 
@@ -339,7 +339,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:singleLine="true"
-                        android:text="📤 迁出本机"
+                        android:text="@string/me_release_slot_btn"
                         android:textSize="12sp"
                         android:visibility="gone" />
 
@@ -355,7 +355,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:singleLine="true"
-                        android:text="✨ 迁入本机"
+                        android:text="@string/me_claim_slot_btn"
                         android:textSize="12sp"
                         android:visibility="gone" />
                 </LinearLayout>
@@ -365,7 +365,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:alpha="0.68"
-                    android:text="换机时先在原手机迁出，再在新手机迁入；每累计 ¥10 多 1 台永久设备。"
+                    android:text="@string/me_slot_transfer_hint"
                     android:textSize="11sp" />
 
                 <LinearLayout
@@ -519,7 +519,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="🎓 演示模式"
+                            android:text="@string/me_demo_title"
                             android:textSize="14.5sp"
                             android:textStyle="bold" />
 
@@ -528,7 +528,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:alpha="0.72"
-                            android:text="6 步交互演练，快速上手"
+                            android:text="@string/me_demo_sub"
                             android:textSize="11.5sp" />
                     </LinearLayout>
 
@@ -554,7 +554,7 @@
                         android:layout_height="wrap_content"
                         android:alpha="0.82"
                         android:lineSpacingExtra="2dp"
-                        android:text="安全沙箱演练：亲手体验回溯录制、悬浮球隐藏、树状录像组与后台剪辑打码，不改动真实文件。"
+                        android:text="@string/me_demo_desc"
                         android:textSize="12.5sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -564,7 +564,7 @@
                         android:layout_marginTop="10dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:text="进入演示模式"
+                        android:text="@string/me_demo_enter_btn"
                         android:textSize="13sp" />
                 </LinearLayout>
             </LinearLayout>
@@ -615,7 +615,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:alpha="0.72"
-                            android:text="免费开源 · 设备信息与配置向导"
+                            android:text="@string/me_about_sub_default"
                             android:textSize="11.5sp" />
                     </LinearLayout>
 

@@ -1,9 +1,11 @@
 package com.callrecorder.screen.mux
 
+import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import com.callrecorder.screen.i18n.L10n
 import java.io.File
 import java.nio.ByteBuffer
 
@@ -13,10 +15,13 @@ import java.nio.ByteBuffer
  */
 object Mp4Concatenator {
 
-    fun concat(segments: List<File>, outputFile: File): Result<File> {
+    fun concat(segments: List<File>, outputFile: File, context: Context? = null): Result<File> {
         return runCatching {
             val validSegments = segments.filter { it.exists() && it.length() > 1024 }
-            require(validSegments.isNotEmpty()) { "没有可拼接的有效录制片段" }
+            require(validSegments.isNotEmpty()) {
+                context?.let { L10n.t(it, "没有可拼接的有效录制片段", "No valid recording segments to merge", "沒有可拼接的有效錄製片段") }
+                    ?: "No valid recording segments to merge"
+            }
 
             outputFile.parentFile?.mkdirs()
             if (outputFile.exists()) outputFile.delete()
@@ -41,7 +46,10 @@ object Mp4Concatenator {
                 firstEx.release()
             }
 
-            require(videoFormat != null) { "首段视频中未找到视频轨" }
+            require(videoFormat != null) {
+                context?.let { L10n.t(it, "首段视频中未找到视频轨", "No video track found in first segment", "首段影片中未找到視訊軌") }
+                    ?: "No video track found in first segment"
+            }
 
             val muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             try {

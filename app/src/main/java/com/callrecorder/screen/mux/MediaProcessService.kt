@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.callrecorder.screen.MainActivity
 import com.callrecorder.screen.R
+import com.callrecorder.screen.i18n.tr
 import com.callrecorder.screen.recorder.GallerySaver
 import com.callrecorder.screen.recorder.NodeOpType
 import com.callrecorder.screen.recorder.VideoTreeStore
@@ -54,6 +55,16 @@ data class MediaProcessJob(
         is ProcessJobKind.Compress -> if (kind.preset.isAudioOnly) "提取纯语音 M4A" else "压缩 · ${kind.preset.title.substringBefore(" · ")}"
         is ProcessJobKind.Trim -> "剪辑 ${fmtMs(kind.startMs)}-${fmtMs(kind.endMs)}"
         is ProcessJobKind.Mosaic -> "区域打码 (${kind.spec.regions.size} 处)"
+    }
+
+    fun shortLabel(context: Context): String = when (kind) {
+        is ProcessJobKind.Compress -> if (kind.preset.isAudioOnly) {
+            context.tr("提取纯语音 M4A", "Extract M4A", "提取純語音 M4A")
+        } else {
+            context.tr("压缩 · ${kind.preset.shortTitle(context)}", "Compress · ${kind.preset.shortTitle(context)}", "壓縮 · ${kind.preset.shortTitle(context)}")
+        }
+        is ProcessJobKind.Trim -> context.tr("剪辑 ${fmtMs(kind.startMs)}-${fmtMs(kind.endMs)}", "Trim ${fmtMs(kind.startMs)}-${fmtMs(kind.endMs)}", "剪輯 ${fmtMs(kind.startMs)}-${fmtMs(kind.endMs)}")
+        is ProcessJobKind.Mosaic -> context.tr("区域打码 (${kind.spec.regions.size} 处)", "Blur (${kind.spec.regions.size})", "區域打碼 (${kind.spec.regions.size} 處)")
     }
 
     private fun fmtMs(ms: Long): String {
@@ -153,7 +164,7 @@ class MediaProcessService : Service() {
             return START_NOT_STICKY
         }
 
-        startForegroundCompat(buildProgressNotification("准备后台处理媒体…", "", 0, jobQueue.size))
+        startForegroundCompat(buildProgressNotification(tr("准备后台处理媒体…", "Preparing media processing…", "準備背景處理媒體…"), "", 0, jobQueue.size))
         ensureWorkerRunning()
         return START_NOT_STICKY
     }
@@ -217,7 +228,7 @@ class MediaProcessService : Service() {
     }
 
     private fun processOneJob(job: MediaProcessJob) {
-        val label = job.shortLabel()
+        val label = job.shortLabel(this)
         var lastNotiUpdateMs = 0L
 
         fun reportProgress(pct: Int) {
@@ -291,8 +302,8 @@ class MediaProcessService : Service() {
                     lastCompleted = CompletedProcessEvent(
                         eventId = System.currentTimeMillis(),
                         ok = false,
-                        title = "已取消后台任务",
-                        summary = "$label（${job.sourceDisplayName}）已取消。"
+                        title = tr("已取消后台任务", "Task cancelled", "已取消背景任務"),
+                        summary = tr("$label（${job.sourceDisplayName}）已取消。", "$label (${job.sourceDisplayName}) cancelled.", "$label（${job.sourceDisplayName}）已取消。")
                     )
                 )
             }
@@ -310,12 +321,12 @@ class MediaProcessService : Service() {
         tmpFile.delete()
 
         if (!result.ok || savedUri == null) {
-            val errMsg = result.error.ifEmpty { "保存到媒体库失败，请检查剩余空间" }
+            val errMsg = result.error.ifEmpty { tr("保存到媒体库失败，请检查剩余空间", "Failed to save to library; check free space", "儲存到媒體庫失敗，請檢查剩餘空間") }
             val evt = CompletedProcessEvent(
                 eventId = System.currentTimeMillis(),
                 ok = false,
-                title = "后台处理失败",
-                summary = "$label 失败：$errMsg"
+                title = tr("后台处理失败", "Processing failed", "背景處理失敗"),
+                summary = tr("$label 失败：$errMsg", "$label failed: $errMsg", "$label 失敗：$errMsg")
             )
             MediaProcessStateHolder.update { it.copy(lastCompleted = evt) }
             postDoneNotification(evt.title, evt.summary)
@@ -330,9 +341,13 @@ class MediaProcessService : Service() {
             is ProcessJobKind.Mosaic -> NodeOpType.MOSAIC
         }
         val opDetail = when (val k = job.kind) {
-            is ProcessJobKind.Compress -> result.actualCodecLabel.ifEmpty { k.preset.title }
-            is ProcessJobKind.Trim -> "${fmtMs(k.startMs)}-${fmtMs(k.endMs)} · ${if (k.losslessFast) "无损" else "精确"}"
-            is ProcessJobKind.Mosaic -> "${k.spec.regions.size} 处${if (k.spec.solidBlockMode) "遮挡" else "马赛克"}"
+            is ProcessJobKind.Compress -> result.actualCodecLabel.ifEmpty { k.preset.localizedTitle(this) }
+            is ProcessJobKind.Trim -> "${fmtMs(k.startMs)}-${fmtMs(k.endMs)} · " + if (k.losslessFast) tr("无损", "Lossless", "無損") else tr("精确", "Accurate", "精確")
+            is ProcessJobKind.Mosaic -> if (k.spec.solidBlockMode) {
+                tr("${k.spec.regions.size} 处遮挡", "${k.spec.regions.size} mask(s)", "${k.spec.regions.size} 處遮擋")
+            } else {
+                tr("${k.spec.regions.size} 处马赛克", "${k.spec.regions.size} blur(s)", "${k.spec.regions.size} 處馬賽克")
+            }
         }
         val relPath = if (isAudio) "Music/CallScreenRecorder/" else "${GallerySaver.getCurrentRelativeDir(applicationContext)}/"
         if (newMediaId >= 0L) {
@@ -366,19 +381,19 @@ class MediaProcessService : Service() {
 
         val summary = buildString {
             append("$outDisplayName\n")
-            append("规格：${result.actualCodecLabel}\n")
-            append("体积：%.2f MB → %.2f MB".format(origMb, newMb))
-            if (savedPct > 0.5) append("（节省 %.1f%%）".format(savedPct))
+            append(tr("规格：${result.actualCodecLabel}\n", "Format: ${result.actualCodecLabel}\n", "規格：${result.actualCodecLabel}\n"))
+            append(tr("体积：%.2f MB → %.2f MB", "Size: %.2f MB → %.2f MB", "體積：%.2f MB → %.2f MB").format(origMb, newMb))
+            if (savedPct > 0.5) append(tr("（节省 %.1f%%）", " (saved %.1f%%)", "（節省 %.1f%%）").format(savedPct))
             if (origConvertedToEmpty) {
-                append("\n已删除原文件，原节点已自动保留为录像组空节点。")
+                append(tr("\n已删除原文件，原节点已自动保留为录像组空节点。", "\nOriginal deleted; kept as an empty tree node.", "\n已刪除原檔案，原節點已自動保留為錄影組空節點。"))
             }
         }
         val doneTitle = when (opType) {
-            NodeOpType.AUDIO -> "纯语音音频提取完成"
-            NodeOpType.COMPRESS -> "后台视频压缩完成"
-            NodeOpType.TRIM -> "视频剪辑完成"
-            NodeOpType.MOSAIC -> "视频区域打码完成"
-            else -> "处理完成"
+            NodeOpType.AUDIO -> tr("纯语音音频提取完成", "Audio extracted", "純語音音訊提取完成")
+            NodeOpType.COMPRESS -> tr("后台视频压缩完成", "Video compressed", "背景影片壓縮完成")
+            NodeOpType.TRIM -> tr("视频剪辑完成", "Video trimmed", "影片剪輯完成")
+            NodeOpType.MOSAIC -> tr("视频区域打码完成", "Blur applied", "影片區域打碼完成")
+            else -> tr("处理完成", "Processing complete", "處理完成")
         }
         val evt = CompletedProcessEvent(
             eventId = System.currentTimeMillis(),
@@ -401,10 +416,10 @@ class MediaProcessService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_PROGRESS, "后台视频处理进度", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_PROGRESS, tr("后台视频处理进度", "Background Processing", "背景影片處理進度"), NotificationManager.IMPORTANCE_LOW)
             )
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_DONE, "视频处理完成提醒", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL_DONE, tr("视频处理完成提醒", "Processing Complete", "影片處理完成提醒"), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
     }
@@ -420,7 +435,7 @@ class MediaProcessService : Service() {
             Intent(this, MediaProcessService::class.java).apply { action = ACTION_CANCEL_ACTIVE },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val extraQueue = if (queued > 0) " · 排队 +$queued" else ""
+        val extraQueue = if (queued > 0) tr(" · 排队 +$queued", " · +$queued queued", " · 排隊 +$queued") else ""
         return NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("$title ($pct%$extraQueue)")
@@ -429,7 +444,7 @@ class MediaProcessService : Service() {
             .setOnlyAlertOnce(true)
             .setProgress(100, pct, pct == 0)
             .setContentIntent(openIntent)
-            .addAction(0, "取消", cancelIntent)
+            .addAction(0, tr("取消", "Cancel", "取消"), cancelIntent)
             .build()
     }
 

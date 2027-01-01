@@ -14,7 +14,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:text="今天"
+        android:text="@string/library_today"
         android:textSize="13.5sp"
         android:textStyle="bold" />
 
@@ -23,6 +23,6 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:alpha="0.65"
-        android:text="2 组 · 120.5 MB"
+        android:text="@string/library_date_meta_sample"
         android:textSize="11.5sp" />
 </LinearLayout>

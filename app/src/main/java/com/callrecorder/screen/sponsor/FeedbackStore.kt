@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.util.Base64
+import com.callrecorder.screen.i18n.tr
 import org.json.JSONArray
 import org.json.JSONObject
 import rikka.shizuku.Shizuku
@@ -280,38 +281,40 @@ object FeedbackStore {
      * to the user before requesting consent to attach them to a feedback report.
      */
     fun collectTransparentSystemInfo(context: Context): LinkedHashMap<String, String> {
+        val unknown = context.tr("未知", "Unknown", "未知")
         val map = LinkedHashMap<String, String>()
-        map["设备品牌与型号"] = "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})"
-        map["Android 版本"] = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
-        map["系统 ROM / 版本号"] = Build.DISPLAY.orEmpty().ifBlank { "未知" }
-        map["安全补丁日期"] = Build.VERSION.SECURITY_PATCH.orEmpty().ifBlank { "未知" }
-        map["CPU 架构 (ABI)"] = Build.SUPPORTED_ABIS.joinToString(", ").ifBlank { "未知" }
+        map[context.tr("设备品牌与型号", "Device Model", "裝置品牌與型號")] = "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})"
+        map[context.tr("Android 版本", "Android Version", "Android 版本")] = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+        map[context.tr("系统 ROM / 版本号", "OS Build / ROM", "系統 ROM / 版本號")] = Build.DISPLAY.orEmpty().ifBlank { unknown }
+        map[context.tr("安全补丁日期", "Security Patch", "安全性修補日期")] = Build.VERSION.SECURITY_PATCH.orEmpty().ifBlank { unknown }
+        map[context.tr("CPU 架构 (ABI)", "CPU ABI", "CPU 架構 (ABI)")] = Build.SUPPORTED_ABIS.joinToString(", ").ifBlank { unknown }
 
         val dm = context.resources.displayMetrics
-        map["屏幕分辨率与密度"] = "${dm.widthPixels} × ${dm.heightPixels} (${dm.densityDpi} dpi)"
+        map[context.tr("屏幕分辨率与密度", "Screen", "螢幕解析度與密度")] = "${dm.widthPixels} × ${dm.heightPixels} (${dm.densityDpi} dpi)"
 
         val pkgInfo = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
         val verName = pkgInfo?.versionName ?: "1.3.1"
         val verCode = if (Build.VERSION.SDK_INT >= 28) pkgInfo?.longVersionCode ?: 0L else @Suppress("DEPRECATION") (pkgInfo?.versionCode?.toLong() ?: 0L)
-        map["App 版本"] = "v$verName (code $verCode)"
-        map["系统语言环境"] = Locale.getDefault().toLanguageTag()
+        map[context.tr("App 版本", "App Version", "App 版本")] = "v$verName (code $verCode)"
+        map[context.tr("系统语言环境", "System Locale", "系統語言環境")] = Locale.getDefault().toLanguageTag()
 
         val freeGbText = runCatching {
             val stat = StatFs(Environment.getDataDirectory().path)
             val freeGb = stat.availableBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
             String.format(Locale.US, "%.2f GB", freeGb)
-        }.getOrDefault("未知")
-        map["内部剩余存储空间"] = freeGbText
+        }.getOrDefault(unknown)
+        map[context.tr("内部剩余存储空间", "Free Storage", "內部剩餘儲存空間")] = freeGbText
 
         val shizukuText = runCatching {
             val binderAlive = Shizuku.pingBinder()
             when {
-                !binderAlive -> "未启动 / 未连接"
-                Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED -> "运行中且已授权"
-                else -> "运行中（未授权本应用）"
+                !binderAlive -> context.tr("未启动 / 未连接", "Not running", "未啟動 / 未連線")
+                Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED ->
+                    context.tr("运行中且已授权", "Running & authorized", "執行中且已授權")
+                else -> context.tr("运行中（未授权本应用）", "Running (unauthorized)", "執行中（未授權本應用）")
             }
-        }.getOrDefault("未检测")
-        map["Shizuku 引擎状态"] = shizukuText
+        }.getOrDefault(context.tr("未检测", "Unavailable", "未偵測"))
+        map[context.tr("Shizuku 引擎状态", "Shizuku Status", "Shizuku 引擎狀態")] = shizukuText
         return map
     }
 
@@ -329,7 +332,11 @@ object FeedbackStore {
                 return FeedbackQuotaState(
                     canSubmitNow = false,
                     blockReason = "network_error",
-                    blockMessage = "暂未连接到云端服务器，您可先将反馈暂存到本地草稿。",
+                    blockMessage = context.tr(
+                        "暂未连接到云端服务器，您可先将反馈暂存到本地草稿。",
+                        "Server unavailable. Save as a local draft for now.",
+                        "暫未連線到雲端伺服器，可先暫存至本機草稿。"
+                    ),
                     offline = true
                 )
             }
@@ -350,7 +357,11 @@ object FeedbackStore {
                 return FeedbackQuotaState(
                     canSubmitNow = false,
                     blockReason = "network_error",
-                    blockMessage = "无法获取服务器反馈配额（HTTP $code），可先暂存到本地草稿。",
+                    blockMessage = context.tr(
+                        "无法获取服务器反馈配额（HTTP $code），可先暂存到本地草稿。",
+                        "Failed to load quota (HTTP $code). Save as a local draft for now.",
+                        "無法取得伺服器回饋配額（HTTP $code），可先暫存至本機草稿。"
+                    ),
                     offline = true
                 )
             }
@@ -363,7 +374,11 @@ object FeedbackStore {
             FeedbackQuotaState(
                 canSubmitNow = false,
                 blockReason = "network_error",
-                blockMessage = "当前网络不可用或服务器暂不可达，您可先将反馈暂存到本地草稿，联网后再一键提交。",
+                blockMessage = context.tr(
+                    "当前网络不可用或服务器暂不可达，您可先将反馈暂存到本地草稿，联网后再一键提交。",
+                    "Network unavailable. Save as a local draft and submit when online.",
+                    "目前網路不可用或伺服器無法連線，可先存為本機草稿，連線後再一鍵提交。"
+                ),
                 offline = true
             )
         }
@@ -398,7 +413,11 @@ object FeedbackStore {
             if (base.isEmpty()) {
                 return FeedbackSubmitOutcome.BlockedRecommendLocal(
                     reason = "network_error",
-                    message = "当前无法连接云端服务器，建议先暂存到本地草稿，稍后再一键提交。"
+                    message = context.tr(
+                        "当前无法连接云端服务器，建议先暂存到本地草稿，稍后再一键提交。",
+                        "Server unavailable. Save as a local draft and try again later.",
+                        "目前無法連線至雲端伺服器，建議先存為本機草稿，稍後再試。"
+                    )
                 )
             }
             val appVer = runCatching {
@@ -464,7 +483,7 @@ object FeedbackStore {
             val reason = detailObj?.optString("reason", "") ?: ""
             val msg = detailObj?.optString("message", "")?.takeIf { it.isNotBlank() }
                 ?: detailStr.takeIf { it.isNotBlank() }
-                ?: "提交失败（HTTP $code）"
+                ?: context.tr("提交失败（HTTP $code）", "Submission failed (HTTP $code)", "提交失敗（HTTP $code）")
 
             when {
                 code == 409 || code == 429 || reason in setOf(
@@ -478,7 +497,11 @@ object FeedbackStore {
                 code == 400 -> FeedbackSubmitOutcome.ValidationError(msg)
                 else -> FeedbackSubmitOutcome.BlockedRecommendLocal(
                     reason = "server_error",
-                    message = "$msg\n建议先暂存到本地草稿，稍后再试。"
+                    message = context.tr(
+                        "$msg\n建议先暂存到本地草稿，稍后再试。",
+                        "$msg\nSave as a local draft and try again later.",
+                        "$msg\n建議先存為本機草稿，稍後再試。"
+                    )
                 )
             }
         } catch (t: Throwable) {
@@ -488,9 +511,14 @@ object FeedbackStore {
                     context, category, content, contact, imagePaths, includeSystemInfo, systemInfoMap, allowFailover = false
                 )
             }
+            val errDetail = t.message ?: context.tr("无法连接服务器", "server unreachable", "無法連線伺服器")
             FeedbackSubmitOutcome.BlockedRecommendLocal(
                 reason = "network_error",
-                message = "网络请求失败（${t.message ?: "无法连接服务器"}），建议先暂存到本地草稿，联网后再一键提交！"
+                message = context.tr(
+                    "网络请求失败（$errDetail），建议先暂存到本地草稿，联网后再一键提交！",
+                    "Network error ($errDetail). Save as a local draft and submit later.",
+                    "網路請求失敗（$errDetail），建議先存為本機草稿，連線後再一鍵提交！"
+                )
             )
         }
     }
@@ -541,5 +569,12 @@ object FeedbackStore {
         "SUGGESTION" -> "💡 功能建议"
         "UX" -> "🎨 体验优化"
         else -> "❓ 其他"
+    }
+
+    fun categoryLabel(context: Context, category: String): String = when (category.uppercase()) {
+        "BUG" -> context.tr("🐛 Bug 反馈", "🐛 Bug Report", "🐛 Bug 回報")
+        "SUGGESTION" -> context.tr("💡 功能建议", "💡 Feature Idea", "💡 功能建議")
+        "UX" -> context.tr("🎨 体验优化", "🎨 UX Improvement", "🎨 體驗優化")
+        else -> context.tr("❓ 其他", "❓ Other", "❓ 其他")
     }
 }

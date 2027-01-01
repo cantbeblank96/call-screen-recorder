@@ -134,7 +134,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="省空间通话模式"
+                            android:text="@string/settings_space_saving_title"
                             android:textSize="13.5sp"
                             android:textStyle="bold" />
 
@@ -144,7 +144,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:alpha="0.72"
-                            android:text="720P · 15FPS · 体积约为常规 1/3"
+                            android:text="@string/settings_space_saving_sub"
                             android:textSize="11.5sp" />
                     </LinearLayout>
 
@@ -172,7 +172,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="H.265 高效编码"
+                            android:text="@string/settings_hevc_title"
                             android:textSize="13.5sp"
                             android:textStyle="bold" />
 
@@ -181,7 +181,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:alpha="0.72"
-                            android:text="同等清晰度体积再减约 40%"
+                            android:text="@string/settings_hevc_sub"
                             android:textSize="11.5sp" />
                     </LinearLayout>
 
@@ -268,7 +268,7 @@
                     android:id="@+id/tvReplaySliderLabel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="回溯缓存最大时长：10 分钟"
+                    android:text="@string/settings_replay_slider_default"
                     android:textSize="13sp" />
 
                 <com.google.android.material.slider.Slider
@@ -409,7 +409,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="录音音量增益：1.5x"
+                        android:text="@string/settings_gain_default"
                         android:textSize="12.5sp" />
 
                     <com.google.android.material.slider.Slider

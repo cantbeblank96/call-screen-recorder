@@ -1,6 +1,7 @@
 package com.callrecorder.screen.recorder
 
 import android.content.Context
+import com.callrecorder.screen.i18n.tr
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -169,7 +170,11 @@ object PendingSessionStore {
                             suggestedFileName = GallerySaver.generateFileName("CallRec_Recovered"),
                             durationSec = (segs.size * 30L).coerceAtLeast(10L),
                             createdAtMs = entry.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis(),
-                            lastError = "检测到上次录屏异常中断留下的可恢复片段"
+                            lastError = context.tr(
+                                "检测到上次录屏异常中断留下的可恢复片段",
+                                "Found recoverable segments from an interrupted recording",
+                                "偵測到上次錄影異常中斷留下的可復原片段"
+                            )
                         )
                         validCurrent.add(recovered)
                         trackedDirs.add(abs)
@@ -187,7 +192,11 @@ object PendingSessionStore {
                             suggestedFileName = GallerySaver.generateFileName("CallRec_Recovered"),
                             durationSec = 0L,
                             createdAtMs = entry.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis(),
-                            lastError = "检测到上次未完成保存的录像文件"
+                            lastError = context.tr(
+                                "检测到上次未完成保存的录像文件",
+                                "Found an unsaved recording file from an earlier session",
+                                "偵測到上次未完成儲存的錄影檔案"
+                            )
                         )
                         validCurrent.add(recovered)
                         trackedFiles.add(abs)

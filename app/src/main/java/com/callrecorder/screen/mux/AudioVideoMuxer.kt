@@ -8,6 +8,7 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
 import android.util.Log
+import com.callrecorder.screen.i18n.tr
 import java.io.File
 import java.nio.ByteBuffer
 
@@ -41,9 +42,9 @@ object AudioVideoMuxer {
 
             try {
                 val videoTrackIdx = findTrack(videoExtractor, "video/")
-                    ?: error("视频文件中未找到视频轨")
+                    ?: error(context.tr("视频文件中未找到视频轨", "No video track found in video file", "影片檔案中未找到視訊軌"))
                 val audioTrackIdx = findTrack(audioExtractor, "audio/")
-                    ?: error("音频文件中未找到音频轨")
+                    ?: error(context.tr("音频文件中未找到音频轨", "No audio track found in audio file", "音訊檔案中未找到音訊軌"))
 
                 val videoFormat = videoExtractor.getTrackFormat(videoTrackIdx)
                 val audioFormat = audioExtractor.getTrackFormat(audioTrackIdx)
@@ -55,7 +56,7 @@ object AudioVideoMuxer {
                 if (audioMime.equals(MediaFormat.MIMETYPE_AUDIO_AAC, ignoreCase = true)) {
                     muxDirectCopy(videoExtractor, videoFormat, audioExtractor, audioFormat, outputFile, audioOffsetMs)
                 } else {
-                    muxTranscodeAudioToAac(videoExtractor, videoFormat, audioExtractor, audioFormat, outputFile, audioOffsetMs)
+                    muxTranscodeAudioToAac(context, videoExtractor, videoFormat, audioExtractor, audioFormat, outputFile, audioOffsetMs)
                 }
                 outputFile
             } finally {
@@ -154,6 +155,7 @@ object AudioVideoMuxer {
      * Decodes arbitrary audio format (MP3/WAV/AMR) to PCM and encodes to AAC-LC while copying H.264 video.
      */
     private fun muxTranscodeAudioToAac(
+        context: Context,
         videoExtractor: MediaExtractor,
         videoFormat: MediaFormat,
         audioExtractor: MediaExtractor,
@@ -161,7 +163,8 @@ object AudioVideoMuxer {
         outputFile: File,
         audioOffsetMs: Long
     ) {
-        val inMime = inAudioFormat.getString(MediaFormat.KEY_MIME) ?: error("未知音频 MIME")
+        val inMime = inAudioFormat.getString(MediaFormat.KEY_MIME)
+            ?: error(context.tr("未知音频 MIME", "Unknown audio MIME type", "未知音訊 MIME"))
         val sampleRate = if (inAudioFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
             inAudioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         } else 44100

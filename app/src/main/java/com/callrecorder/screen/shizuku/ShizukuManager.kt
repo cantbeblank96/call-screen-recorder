@@ -6,6 +6,7 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
 import com.callrecorder.screen.IShizukuAudioService
+import com.callrecorder.screen.i18n.L10n
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,12 +54,20 @@ object ShizukuManager {
         -1
     }
 
-    fun getOrBindServiceBlockingStatus(): String {
-        val current = service ?: return "服务未连接"
+    fun getOrBindServiceBlockingStatus(context: Context? = null): String {
+        val current = service ?: return if (context != null) {
+            L10n.t(context, "服务未连接", "Service not connected", "服務未連線")
+        } else {
+            "Service not connected"
+        }
         return try {
             "${current.lastStatus} (written=${current.bytesWritten}B)"
         } catch (t: Throwable) {
-            "状态读取失败:${t.message}"
+            if (context != null) {
+                L10n.t(context, "状态读取失败:${t.message}", "Status read failed: ${t.message}", "狀態讀取失敗:${t.message}")
+            } else {
+                "Status read failed: ${t.message}"
+            }
         }
     }
 

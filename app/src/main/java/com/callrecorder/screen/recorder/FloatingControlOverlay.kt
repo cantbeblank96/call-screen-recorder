@@ -13,6 +13,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.callrecorder.screen.i18n.tr
 import kotlin.math.abs
 
 /**
@@ -83,7 +84,7 @@ class FloatingControlOverlay(
         }
 
         val saveBtn = TextView(context).apply {
-            text = "保存"
+            text = context.tr("保存", "Save", "儲存")
             setTextColor(Color.WHITE)
             textSize = 12f
             setPadding(dp(10), dp(4), dp(10), dp(4))
@@ -101,7 +102,7 @@ class FloatingControlOverlay(
         }
 
         val pauseBtn = TextView(context).apply {
-            text = "暂停"
+            text = context.tr("暂停", "Pause", "暫停")
             setTextColor(Color.WHITE)
             textSize = 12f
             setPadding(dp(10), dp(4), dp(10), dp(4))
@@ -119,7 +120,7 @@ class FloatingControlOverlay(
         }
 
         val stopBtn = TextView(context).apply {
-            text = "停止"
+            text = context.tr("停止", "Stop", "停止")
             setTextColor(Color.WHITE)
             textSize = 12f
             setPadding(dp(10), dp(4), dp(10), dp(4))
@@ -207,17 +208,22 @@ class FloatingControlOverlay(
         val strokePx = (1 * density).toInt()
         if (isReplayUncommitted) {
             btnSaveReplay?.visibility = View.VISIBLE
+            btnSaveReplay?.text = context.tr("保存", "Save", "儲存")
             btnPauseResume?.visibility = View.GONE
-            btnStop?.text = "放弃"
+            btnStop?.text = context.tr("放弃", "Drop", "放棄")
             containerBg?.setStroke(strokePx, Color.argb(170, 66, 165, 245))
         } else {
             btnSaveReplay?.visibility = View.GONE
             btnPauseResume?.visibility = View.VISIBLE
-            btnPauseResume?.text = if (isPaused) "继续" else "暂停"
+            btnPauseResume?.text = if (isPaused) {
+                context.tr("继续", "Resume", "繼續")
+            } else {
+                context.tr("暂停", "Pause", "暫停")
+            }
             (btnPauseResume?.background as? GradientDrawable)?.setColor(
                 if (isPaused) Color.parseColor("#1976D2") else Color.parseColor("#455A64")
             )
-            btnStop?.text = "停止"
+            btnStop?.text = context.tr("停止", "Stop", "停止")
             containerBg?.setStroke(
                 strokePx,
                 if (isPaused) Color.argb(170, 255, 193, 7) else Color.argb(170, 255, 82, 82)

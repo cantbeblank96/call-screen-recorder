@@ -95,7 +95,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:background="@null"
-                android:hint="🔍 搜索文件名、标签或日期"
+                android:hint="@string/library_search_hint"
                 android:imeOptions="actionSearch"
                 android:inputType="text"
                 android:maxLines="1"
@@ -132,7 +132,7 @@
             android:minWidth="0dp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
-            android:text="📅 按日期"
+            android:text="@string/library_group_by_date"
             android:textSize="11.5sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -145,7 +145,7 @@
             android:minWidth="0dp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
-            android:text="⇅ 最新"
+            android:text="@string/library_sort_newest"
             android:textSize="11.5sp" />
     </LinearLayout>
 
@@ -181,7 +181,7 @@
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="后台处理中…"
+                    android:text="@string/library_bg_processing"
                     android:textSize="12.5sp"
                     android:textStyle="bold" />
 
@@ -195,7 +195,7 @@
                     android:minWidth="0dp"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
-                    android:text="取消"
+                    android:text="@string/common_cancel"
                     android:textSize="11sp" />
             </LinearLayout>
 
@@ -246,7 +246,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="已选 0 项"
+                    android:text="@string/library_selected_zero"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
@@ -356,21 +356,21 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:checked="true"
-                android:text="全部" />
+                android:text="@string/library_filter_all" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipFilterPinned"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="📌 置顶" />
+                android:text="@string/library_filter_pinned" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipFilterHasTree"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🌳 衍生组" />
+                android:text="@string/library_filter_has_tree" />
         </com.google.android.material.chip.ChipGroup>
     </HorizontalScrollView>
 

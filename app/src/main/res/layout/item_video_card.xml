@@ -154,7 +154,7 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:singleLine="true"
-                android:text="播放"
+                android:text="@string/library_action_play"
                 android:textSize="11.5sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -172,7 +172,7 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:singleLine="true"
-                android:text="压缩"
+                android:text="@string/library_action_compress"
                 android:textSize="11.5sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -190,7 +190,7 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:singleLine="true"
-                android:text="剪辑"
+                android:text="@string/library_action_trim"
                 android:textSize="11.5sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -208,7 +208,7 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:singleLine="true"
-                android:text="打码"
+                android:text="@string/library_action_mosaic"
                 android:textSize="11.5sp" />
 
             <com.google.android.material.button.MaterialButton
@@ -225,7 +225,7 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:singleLine="true"
-                android:text="更多"
+                android:text="@string/library_action_more"
                 android:textSize="11.5sp" />
         </LinearLayout>
 
@@ -256,7 +256,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="录像组节点"
+                    android:text="@string/library_tree_panel_title"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -271,7 +271,7 @@
                     android:minWidth="0dp"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
-                    android:text="🗺️ 全屏看树"
+                    android:text="@string/library_tree_open_canvas"
                     android:textSize="11sp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -284,7 +284,7 @@
                     android:minWidth="0dp"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
-                    android:text="🌳 树状视图"
+                    android:text="@string/library_tree_view_mode"
                     android:textSize="11sp" />
             </LinearLayout>
 

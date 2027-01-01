@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.callrecorder.screen.i18n.tr
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -426,12 +427,16 @@ object GallerySaver {
                 }
             }
             newUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                ?: return VideoMigrationResult(false, MigrationStatus.FAILED, error = "无法在目标目录创建媒体记录")
+                ?: return VideoMigrationResult(
+                    false,
+                    MigrationStatus.FAILED,
+                    error = context.tr("无法在目标目录创建媒体记录", "Failed to create media entry in target folder", "無法在目標目錄建立媒體紀錄")
+                )
 
             val input = resolver.openInputStream(item.uri)
-                ?: throw IOException("无法打开原视频读取流")
+                ?: throw IOException(context.tr("无法打开原视频读取流", "Failed to open source video stream", "無法開啟原影片讀取串流"))
             val out = resolver.openOutputStream(newUri)
-                ?: throw IOException("无法打开目标目录写入流")
+                ?: throw IOException(context.tr("无法打开目标目录写入流", "Failed to open target output stream", "無法開啟目標目錄寫入串流"))
 
             var copiedBytes = 0L
             input.use { inp ->
@@ -448,7 +453,13 @@ object GallerySaver {
             }
             val expectedSize = item.sizeBytes
             if (copiedBytes <= 0L || (expectedSize > 0L && copiedBytes != expectedSize)) {
-                throw IOException("复制不完整（copied=$copiedBytes, expected=$expectedSize）")
+                throw IOException(
+                    context.tr(
+                        "复制不完整（copied=$copiedBytes, expected=$expectedSize）",
+                        "Incomplete copy (copied=$copiedBytes, expected=$expectedSize)",
+                        "複製不完整（copied=$copiedBytes, expected=$expectedSize）"
+                    )
+                )
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val pub = resolver.update(
@@ -457,7 +468,9 @@ object GallerySaver {
                     null,
                     null
                 )
-                if (pub <= 0) throw IOException("发布目标视频记录失败")
+                if (pub <= 0) {
+                    throw IOException(context.tr("发布目标视频记录失败", "Failed to publish target video entry", "發布目標影片紀錄失敗"))
+                }
             }
             val oldDeleted = runCatching { resolver.delete(item.uri, null, null) > 0 }.getOrDefault(false)
             val newId = runCatching { android.content.ContentUris.parseId(newUri) }.getOrDefault(-1L)
@@ -471,7 +484,11 @@ object GallerySaver {
             if (newUri != null) {
                 runCatching { resolver.delete(newUri, null, null) }
             }
-            VideoMigrationResult(false, MigrationStatus.FAILED, error = t.message ?: "迁移失败")
+            VideoMigrationResult(
+                false,
+                MigrationStatus.FAILED,
+                error = t.message ?: context.tr("迁移失败", "Migration failed", "遷移失敗")
+            )
         }
     }
 }

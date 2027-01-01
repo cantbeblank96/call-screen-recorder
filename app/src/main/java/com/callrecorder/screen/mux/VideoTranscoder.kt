@@ -21,6 +21,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.view.Surface
+import com.callrecorder.screen.i18n.tr
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -86,6 +87,27 @@ enum class TranscodePreset(
     companion object {
         fun fromId(id: String?): TranscodePreset =
             entries.firstOrNull { it.id == id } ?: HEVC_720P_COMPACT
+    }
+
+    fun localizedTitle(context: Context): String = when (this) {
+        HEVC_720P_COMPACT -> context.tr("H.265 720P · 高效压缩", "H.265 720P · Compact", "H.265 720P · 高效壓縮")
+        AVC_720P_COMPAT -> context.tr("H.264 720P · 兼容压缩", "H.264 720P · Compatible", "H.264 720P · 相容壓縮")
+        AVC_540P_WECHAT -> context.tr("H.264 540P · 极速小体积", "H.264 540P · Tiny", "H.264 540P · 極速小體積")
+        AUDIO_ONLY_M4A -> context.tr("提取纯语音 · M4A", "Extract Audio · M4A", "提取純語音 · M4A")
+    }
+
+    fun localizedSubtitle(context: Context): String = when (this) {
+        HEVC_720P_COMPACT -> context.tr("体积缩小约 70% · 推荐存档", "~70% smaller · Recommended", "體積縮小約 70% · 推薦存檔")
+        AVC_720P_COMPAT -> context.tr("体积缩小约 60% · 全平台兼容", "~60% smaller · Universal", "體積縮小約 60% · 全平台相容")
+        AVC_540P_WECHAT -> context.tr("体积缩小 80%+ · 方便微信发送", "80%+ smaller · Easy sharing", "體積縮小 80%+ · 方便分享傳送")
+        AUDIO_ONLY_M4A -> context.tr("保留原音质 · 1 小时约 25 MB", "Original audio · ~25 MB/hr", "保留原音質 · 1 小時約 25 MB")
+    }
+
+    fun shortTitle(context: Context): String = when (this) {
+        HEVC_720P_COMPACT -> "H.265 720P"
+        AVC_720P_COMPAT -> "H.264 720P"
+        AVC_540P_WECHAT -> "H.264 540P"
+        AUDIO_ONLY_M4A -> context.tr("提取纯语音", "Extract Audio", "提取純語音")
     }
 }
 
@@ -203,7 +225,7 @@ object VideoTranscoder {
         onProgress: (percent: Int) -> Unit
     ): TranscodeResult {
         if (mosaicSpec.regions.isEmpty()) {
-            return TranscodeResult(false, error = "请至少框选一个打码区域")
+            return TranscodeResult(false, error = context.tr("请至少框选一个打码区域", "Please select at least one blur region", "請至少框選一個打碼區域"))
         }
         return processVideoMp4(
             context = context,
@@ -234,7 +256,7 @@ object VideoTranscoder {
         return try {
             extractor = MediaExtractor().apply { setDataSource(context, inputUri, null) }
             val audioTrack = findTrack(extractor, "audio/")
-                ?: return TranscodeResult(false, error = "该视频不含音频轨，无法提取纯语音")
+                ?: return TranscodeResult(false, error = context.tr("该视频不含音频轨，无法提取纯语音", "This video has no audio track", "此影片不含音訊軌，無法提取純語音"))
             val audioFormat = extractor.getTrackFormat(audioTrack)
             val durationUs = if (audioFormat.containsKey(MediaFormat.KEY_DURATION)) {
                 audioFormat.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(1L)
@@ -252,7 +274,7 @@ object VideoTranscoder {
             val info = MediaCodec.BufferInfo()
             var lastPct = -1
             while (true) {
-                if (isCancelled()) return TranscodeResult(false, error = "已取消")
+                if (isCancelled()) return TranscodeResult(false, error = context.tr("已取消", "Cancelled", "已取消"))
                 val sampleSize = extractor.readSampleData(buffer, 0)
                 if (sampleSize < 0) break
                 val pts = extractor.sampleTime
@@ -277,7 +299,7 @@ object VideoTranscoder {
 
             val len = outputFile.length()
             if (len <= 0L) {
-                TranscodeResult(false, error = "导出音频文件为空")
+                TranscodeResult(false, error = context.tr("导出音频文件为空", "Exported audio file is empty", "匯出音訊檔案為空"))
             } else {
                 TranscodeResult(
                     ok = true,
@@ -290,7 +312,7 @@ object VideoTranscoder {
         } catch (t: Throwable) {
             Log.e(TAG, "extractAudioM4a failed", t)
             outputFile.delete()
-            TranscodeResult(false, error = t.message ?: "提取音频失败")
+            TranscodeResult(false, error = t.message ?: context.tr("提取音频失败", "Audio extraction failed", "提取音訊失敗"))
         } finally {
             try { if (muxerStarted) muxer?.stop() } catch (_: Throwable) {}
             try { muxer?.release() } catch (_: Throwable) {}
@@ -314,7 +336,7 @@ object VideoTranscoder {
         return try {
             videoExt = MediaExtractor().apply { setDataSource(context, inputUri, null) }
             val vTrack = findTrack(videoExt, "video/")
-                ?: return TranscodeResult(false, error = "未找到视频轨")
+                ?: return TranscodeResult(false, error = context.tr("未找到视频轨", "No video track found", "找不到影片軌"))
             val vFmt = videoExt.getTrackFormat(vTrack)
             val srcW = vFmt.getInteger(MediaFormat.KEY_WIDTH)
             val srcH = vFmt.getInteger(MediaFormat.KEY_HEIGHT)
@@ -356,7 +378,7 @@ object VideoTranscoder {
             while (true) {
                 if (isCancelled()) {
                     outputFile.delete()
-                    return TranscodeResult(false, error = "已取消")
+                    return TranscodeResult(false, error = context.tr("已取消", "Cancelled", "已取消"))
                 }
                 val pts = videoExt.sampleTime
                 if (pts < 0L || pts > endUs) break
@@ -383,7 +405,7 @@ object VideoTranscoder {
                 while (true) {
                     if (isCancelled()) {
                         outputFile.delete()
-                        return TranscodeResult(false, error = "已取消")
+                        return TranscodeResult(false, error = context.tr("已取消", "Cancelled", "已取消"))
                     }
                     val aPts = audioExt.sampleTime
                     if (aPts < 0L || aPts > endUs) break
@@ -413,12 +435,12 @@ object VideoTranscoder {
             val len = outputFile.length()
             if (len <= 0L) {
                 outputFile.delete()
-                TranscodeResult(false, error = "剪辑输出为空")
+                TranscodeResult(false, error = context.tr("剪辑输出为空", "Trimmed output is empty", "剪輯輸出為空"))
             } else {
                 TranscodeResult(
                     ok = true,
                     outputFile = outputFile,
-                    actualCodecLabel = "无损剪辑 · ${srcW}x${srcH}",
+                    actualCodecLabel = context.tr("无损剪辑 · ${srcW}x${srcH}", "Lossless Trim · ${srcW}x${srcH}", "無損剪輯 · ${srcW}x${srcH}"),
                     outputSizeBytes = len,
                     durationMs = lastVideoPtsUs / 1000L,
                     resolution = "${srcW}x${srcH}"
@@ -427,7 +449,7 @@ object VideoTranscoder {
         } catch (t: Throwable) {
             Log.e(TAG, "trimVideoLossless failed", t)
             outputFile.delete()
-            TranscodeResult(false, error = t.message ?: "无损剪辑失败")
+            TranscodeResult(false, error = t.message ?: context.tr("无损剪辑失败", "Lossless trim failed", "無損剪輯失敗"))
         } finally {
             try { if (muxerStarted) muxer?.stop() } catch (_: Throwable) {}
             try { muxer?.release() } catch (_: Throwable) {}
@@ -462,10 +484,10 @@ object VideoTranscoder {
         return try {
             videoExtractor = MediaExtractor().apply { setDataSource(context, inputUri, null) }
             val vTrackIdx = findTrack(videoExtractor, "video/")
-                ?: return TranscodeResult(false, error = "未找到视频轨")
+                ?: return TranscodeResult(false, error = context.tr("未找到视频轨", "No video track found", "找不到影片軌"))
             val inVideoFormat = videoExtractor.getTrackFormat(vTrackIdx)
             val inMime = inVideoFormat.getString(MediaFormat.KEY_MIME)
-                ?: return TranscodeResult(false, error = "无法识别视频编码格式")
+                ?: return TranscodeResult(false, error = context.tr("无法识别视频编码格式", "Unrecognized video codec format", "無法識別影片編碼格式"))
             val srcW = inVideoFormat.getInteger(MediaFormat.KEY_WIDTH)
             val srcH = inVideoFormat.getInteger(MediaFormat.KEY_HEIGHT)
             val rotation = if (inVideoFormat.containsKey(MediaFormat.KEY_ROTATION)) {
@@ -511,7 +533,7 @@ object VideoTranscoder {
 
             var actualCodecLabel = if (useHevc) "H.265 (HEVC)" else "H.264 (AVC)"
             encoder = createHardwareVideoEncoder(outW, outH, effBitrate, effFps, useHevc) { fellBack ->
-                if (fellBack) actualCodecLabel = "H.264 (AVC·回落)"
+                if (fellBack) actualCodecLabel = context.tr("H.264 (AVC·回落)", "H.264 (AVC Fallback)", "H.264 (AVC·回退)")
             }
             val encoderInputSurface = encoder.createInputSurface()
             encoder.start()
@@ -555,7 +577,7 @@ object VideoTranscoder {
             while (!encoderDone) {
                 if (isCancelled()) {
                     outputFile.delete()
-                    return TranscodeResult(false, error = "已取消")
+                    return TranscodeResult(false, error = context.tr("已取消", "Cancelled", "已取消"))
                 }
 
                 // 1. Feed video extractor -> decoder
@@ -710,7 +732,7 @@ object VideoTranscoder {
             val len = outputFile.length()
             if (len <= 0L) {
                 outputFile.delete()
-                TranscodeResult(false, error = "输出文件为空")
+                TranscodeResult(false, error = context.tr("输出文件为空", "Output file is empty", "輸出檔案為空"))
             } else {
                 TranscodeResult(
                     ok = true,
@@ -724,7 +746,7 @@ object VideoTranscoder {
         } catch (t: Throwable) {
             Log.e(TAG, "processVideoMp4 failed", t)
             outputFile.delete()
-            TranscodeResult(false, error = t.message ?: "视频处理失败")
+            TranscodeResult(false, error = t.message ?: context.tr("视频处理失败", "Video processing failed", "影片處理失敗"))
         } finally {
             try { decoder?.stop(); decoder?.release() } catch (_: Throwable) {}
             try { encoder?.stop(); encoder?.release() } catch (_: Throwable) {}

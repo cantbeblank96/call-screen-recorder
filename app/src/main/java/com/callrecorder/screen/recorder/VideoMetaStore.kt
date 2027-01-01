@@ -1,6 +1,7 @@
 package com.callrecorder.screen.recorder
 
 import android.content.Context
+import com.callrecorder.screen.i18n.L10n
 
 /**
  * Lightweight local store for per-video metadata (pin state & user custom tags),
@@ -13,6 +14,12 @@ object VideoMetaStore {
     private const val TAG_PREFIX = "tags_"
 
     val PRESET_TAGS = listOf("重要", "工作", "会议", "客户", "家庭", "报销", "学习")
+
+    fun presetTags(context: Context): List<String> = when {
+        L10n.isEn(context) -> listOf("Important", "Work", "Meeting", "Client", "Family", "Expense", "Study")
+        L10n.isTw(context) -> listOf("重要", "工作", "會議", "客戶", "家庭", "報銷", "學習")
+        else -> PRESET_TAGS
+    }
 
     private fun sp(context: Context) = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 

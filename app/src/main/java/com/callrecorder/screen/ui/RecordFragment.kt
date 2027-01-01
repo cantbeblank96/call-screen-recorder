@@ -14,6 +14,7 @@ import com.callrecorder.screen.MainActivity
 import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.FragmentRecordBinding
 import com.callrecorder.screen.guide.DeviceGuideActivity
+import com.callrecorder.screen.i18n.tr
 import com.callrecorder.screen.mux.PlanACompatLevel
 import com.callrecorder.screen.mux.PlanACompatibilityChecker
 import com.callrecorder.screen.mux.PlanACoordinator
@@ -204,7 +205,11 @@ class RecordFragment : Fragment() {
         binding.btnSwitchToPlanB.setOnClickListener {
             AppSettings.setRecordMode(requireContext(), RecordMode.PLAN_B_SHIZUKU_REALTIME)
             refreshHealthBanner()
-            Toast.makeText(requireContext(), "已切回 Shizuku 实时双录", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                requireContext(),
+                tr("已切回 Shizuku 实时双录", "Switched back to Shizuku Realtime Recording", "已切回 Shizuku 即時雙錄"),
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         binding.triggerModeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -248,7 +253,15 @@ class RecordFragment : Fragment() {
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:${ctx.packageName}")
                 )
-                Toast.makeText(ctx, "请允许“显示在其他应用上层”以启用悬浮控制球", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    ctx,
+                    tr(
+                        "请允许“显示在其他应用上层”以启用悬浮控制球",
+                        "Please allow \"Display over other apps\" to enable the floating pill.",
+                        "請允許「顯示在其他應用程式上層」以啟用懸浮控制球"
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
                 startActivity(intent)
             } else {
                 AppSettings.setShowFloating(ctx, isChecked)
@@ -315,7 +328,11 @@ class RecordFragment : Fragment() {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(
                         requireContext(),
-                        if (uri != null) "无声视频已保存到录像库与相册" else "保存失败",
+                        if (uri != null) {
+                            tr("无声视频已保存到录像库与相册", "Silent video saved to Library & Gallery", "無聲影片已儲存到錄影庫與相簿")
+                        } else {
+                            tr("保存失败", "Save failed", "儲存失敗")
+                        },
                         Toast.LENGTH_SHORT
                     ).show()
                 }

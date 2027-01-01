@@ -2,6 +2,8 @@ package com.callrecorder.screen.recorder
 
 import android.content.Context
 import android.net.Uri
+import com.callrecorder.screen.i18n.L10n
+import com.callrecorder.screen.i18n.tr
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -12,6 +14,14 @@ enum class NodeOpType(val code: String, val badgeLabel: String) {
     TRIM("TRIM", "剪辑"),
     MOSAIC("MOSAIC", "打码"),
     AUDIO("AUDIO", "音频");
+
+    fun localizedLabel(context: Context): String = when (this) {
+        ORIGINAL -> L10n.t(context, "原片", "Original", "原片")
+        COMPRESS -> L10n.t(context, "压缩", "Compressed", "壓縮")
+        TRIM -> L10n.t(context, "剪辑", "Trimmed", "剪輯")
+        MOSAIC -> L10n.t(context, "打码", "Blurred", "打碼")
+        AUDIO -> L10n.t(context, "音频", "Audio", "音訊")
+    }
 
     companion object {
         fun fromCode(code: String?): NodeOpType =
@@ -437,7 +447,7 @@ object VideoTreeStore {
                             isAudio = true,
                             displayName = a.displayName,
                             opType = NodeOpType.AUDIO,
-                            opDetail = "M4A 纯语音",
+                            opDetail = context.tr("M4A 纯语音", "M4A Audio", "M4A 純語音"),
                             createdAtSec = a.dateAddedSec,
                             sizeBytes = a.sizeBytes,
                             durationMs = a.durationMs,

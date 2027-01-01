@@ -21,6 +21,8 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.callrecorder.screen.IOverlayActionCallback
+import com.callrecorder.screen.i18n.LanguageManager
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -54,6 +56,26 @@ class PrivilegedFloatingOverlay {
     @Volatile
     var lastError: String = ""
         private set
+    @Volatile
+    private var langMode: String = detectSystemLang()
+
+    private fun detectSystemLang(): String {
+        val sys = Locale.getDefault()
+        return when {
+            sys.language.equals("en", ignoreCase = true) -> LanguageManager.LANG_EN
+            sys.language.equals("zh", ignoreCase = true) &&
+                (sys.country.equals("TW", ignoreCase = true) ||
+                    sys.country.equals("HK", ignoreCase = true) ||
+                    sys.script.equals("Hant", ignoreCase = true)) -> LanguageManager.LANG_ZH_TW
+            else -> LanguageManager.LANG_ZH_CN
+        }
+    }
+
+    private fun tr(zhCn: String, en: String, zhTw: String = zhCn): String = when (langMode) {
+        LanguageManager.LANG_EN -> en
+        LanguageManager.LANG_ZH_TW -> zhTw
+        else -> zhCn
+    }
 
     private fun ensureUiHandler(): Handler {
         synchronized(this) {
@@ -105,6 +127,7 @@ class PrivilegedFloatingOverlay {
 
     fun show(isReplayUncommitted: Boolean, callback: IOverlayActionCallback?): Boolean {
         lastError = ""
+        langMode = detectSystemLang()
         val shellCtx = ShellContextHelper.createShellContext()
         if (shellCtx == null) {
             lastError = "createShellContext returned null"
@@ -168,7 +191,7 @@ class PrivilegedFloatingOverlay {
                 }
 
                 val saveBtn = TextView(uiCtx).apply {
-                    text = "保存"
+                    text = tr("保存", "Save", "儲存")
                     setTextColor(Color.WHITE)
                     textSize = 12f
                     setPadding(dp(10), dp(4), dp(10), dp(4))
@@ -191,7 +214,7 @@ class PrivilegedFloatingOverlay {
                 }
 
                 val pauseBtn = TextView(uiCtx).apply {
-                    text = "暂停"
+                    text = tr("暂停", "Pause", "暫停")
                     setTextColor(Color.WHITE)
                     textSize = 12f
                     setPadding(dp(10), dp(4), dp(10), dp(4))
@@ -214,7 +237,7 @@ class PrivilegedFloatingOverlay {
                 }
 
                 val stopBtn = TextView(uiCtx).apply {
-                    text = "停止"
+                    text = tr("停止", "Stop", "停止")
                     setTextColor(Color.WHITE)
                     textSize = 12f
                     setPadding(dp(10), dp(4), dp(10), dp(4))
@@ -330,6 +353,11 @@ class PrivilegedFloatingOverlay {
     }
 
     fun update(label: String, audioPeak: Int, isReplayUncommitted: Boolean, isPaused: Boolean) {
+        when {
+            label.startsWith("Paused ") || label.startsWith("Replay ") -> langMode = LanguageManager.LANG_EN
+            label.startsWith("暫停 ") -> langMode = LanguageManager.LANG_ZH_TW
+            label.startsWith("暂停 ") -> langMode = LanguageManager.LANG_ZH_CN
+        }
         val handler = uiHandler ?: return
         handler.post {
             val tv = timerText ?: return@post
@@ -378,17 +406,18 @@ class PrivilegedFloatingOverlay {
         val strokePx = (1 * density).toInt().coerceAtLeast(1)
         if (isReplayUncommitted) {
             btnSaveReplay?.visibility = View.VISIBLE
+            btnSaveReplay?.text = tr("保存", "Save", "儲存")
             btnPauseResume?.visibility = View.GONE
-            btnStop?.text = "放弃"
+            btnStop?.text = tr("放弃", "Drop", "放棄")
             containerBg?.setStroke(strokePx, Color.argb(170, 66, 165, 245))
         } else {
             btnSaveReplay?.visibility = View.GONE
             btnPauseResume?.visibility = View.VISIBLE
-            btnPauseResume?.text = if (isPaused) "继续" else "暂停"
+            btnPauseResume?.text = if (isPaused) tr("继续", "Resume", "繼續") else tr("暂停", "Pause", "暫停")
             (btnPauseResume?.background as? GradientDrawable)?.setColor(
                 if (isPaused) Color.parseColor("#1976D2") else Color.parseColor("#455A64")
             )
-            btnStop?.text = "停止"
+            btnStop?.text = tr("停止", "Stop", "停止")
             containerBg?.setStroke(
                 strokePx,
                 if (isPaused) Color.argb(170, 255, 193, 7) else Color.argb(170, 16, 185, 129)

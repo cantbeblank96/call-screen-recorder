@@ -26,6 +26,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.callrecorder.screen.IOverlayActionCallback
 import com.callrecorder.screen.MainActivity
+import com.callrecorder.screen.i18n.tr
 import com.callrecorder.screen.mux.Mp4Concatenator
 import com.callrecorder.screen.mux.PlanACoordinator
 import com.callrecorder.screen.shizuku.ShizukuManager
@@ -146,7 +147,11 @@ class ScreenCaptureService : Service() {
                     it.copy(
                         isRecording = false,
                         isMonitoring = false,
-                        statusMessage = "录屏授权已由系统结束，如需继续监听请重新开启"
+                        statusMessage = tr(
+                            "录屏授权已由系统结束，如需继续监听请重新开启",
+                            "Screen capture permission ended by system. Restart monitoring to continue.",
+                            "錄影授權已由系統結束，如需繼續監聽請重新開啟"
+                        )
                     )
                 }
                 stopSelf()
@@ -236,11 +241,13 @@ class ScreenCaptureService : Service() {
 
     private fun handleStartManual(intent: Intent) {
         if (isSessionRecording) return
-        ensureForeground("正在启动录屏...")
+        ensureForeground(tr("正在启动录屏...", "Starting screen recording...", "正在啟動錄影..."))
 
         val proj = acquireProjection(intent)
         if (proj == null) {
-            RecorderStateHolder.update { it.copy(statusMessage = "未获取录屏授权") }
+            RecorderStateHolder.update {
+                it.copy(statusMessage = tr("未获取录屏授权", "Screen recording permission not granted", "未取得錄影授權"))
+            }
             stopSelf()
             return
         }
@@ -257,10 +264,18 @@ class ScreenCaptureService : Service() {
     }
 
     private fun handleStartMonitor(intent: Intent) {
-        ensureForeground("正在开启通话自动监听...")
+        ensureForeground(tr("正在开启通话自动监听...", "Starting call auto-monitor...", "正在開啟通話自動監聽..."))
         val proj = acquireProjection(intent)
         if (proj == null) {
-            RecorderStateHolder.update { it.copy(statusMessage = "开启自动监听需要授予录屏权限") }
+            RecorderStateHolder.update {
+                it.copy(
+                    statusMessage = tr(
+                        "开启自动监听需要授予录屏权限",
+                        "Screen recording permission is required for auto-monitoring",
+                        "開啟自動監聽需要授予錄影權限"
+                    )
+                )
+            }
             stopSelf()
             return
         }
@@ -271,14 +286,19 @@ class ScreenCaptureService : Service() {
 
         isMonitoringActive = true
         acquireMonitorWakeLock()
-        val scopeLabel = if (AppSettings.getAutoCallScope(this) == AutoCallScope.WECHAT_ONLY) "微信通话" else "语音通话"
-        val modeDesc = if (activeTriggerMode == TriggerMode.REPLAY_BUFFER) {
-            "回溯 ${AppSettings.getReplayMinutes(this)} 分钟"
+        val scopeLabel = if (AppSettings.getAutoCallScope(this) == AutoCallScope.WECHAT_ONLY) {
+            tr("微信通话", "WeChat calls", "微信通話")
         } else {
-            "自动录屏"
+            tr("语音通话", "voice calls", "語音通話")
+        }
+        val modeDesc = if (activeTriggerMode == TriggerMode.REPLAY_BUFFER) {
+            val mins = AppSettings.getReplayMinutes(this)
+            tr("回溯 $mins 分钟", "Replay ${mins}m", "回溯 $mins 分鐘")
+        } else {
+            tr("自动录屏", "Auto Record", "自動錄影")
         }
 
-        val standbyText = "等待${scopeLabel} · $modeDesc"
+        val standbyText = tr("等待${scopeLabel} · $modeDesc", "Waiting for $scopeLabel · $modeDesc", "等待${scopeLabel} · $modeDesc")
         RecorderStateHolder.update {
             it.copy(
                 isMonitoring = true,
@@ -323,7 +343,13 @@ class ScreenCaptureService : Service() {
                                 } else {
                                     activeStreak = 0
                                     nextRetryAllowedMs = nowMs + 10_000L
-                                    showToast("检测到通话但启动录屏失败，请检查 Shizuku 是否正在运行")
+                                    showToast(
+                                        tr(
+                                            "检测到通话但启动录屏失败，请检查 Shizuku 是否正在运行",
+                                            "Call detected, but recording failed to start. Check if Shizuku is running.",
+                                            "偵測到通話但啟動錄影失敗，請檢查 Shizuku 是否正在執行"
+                                        )
+                                    )
                                 }
                             }
                         }
@@ -449,7 +475,13 @@ class ScreenCaptureService : Service() {
             val shizukuSvc = ShizukuManager.getOrBindService(applicationContext)
             if (shizukuSvc == null) {
                 RecorderStateHolder.update {
-                    it.copy(statusMessage = "Shizuku 未运行或未授权，无法启动方案 B 音频采集")
+                    it.copy(
+                        statusMessage = tr(
+                            "Shizuku 未运行或未授权，无法启动方案 B 音频采集",
+                            "Shizuku is not running or not authorized; cannot start Plan B audio.",
+                            "Shizuku 未執行或未授權，無法啟動方案 B 音訊擷取"
+                        )
+                    )
                 }
                 return false
             }
@@ -476,7 +508,7 @@ class ScreenCaptureService : Service() {
                     "code=$startRet"
                 }
                 RecorderStateHolder.update {
-                    it.copy(statusMessage = "Shizuku 音频启动失败：$detail")
+                    it.copy(statusMessage = tr("Shizuku 音频启动失败：$detail", "Shizuku audio failed to start: $detail", "Shizuku 音訊啟動失敗：$detail"))
                 }
                 return false
             }
@@ -511,7 +543,13 @@ class ScreenCaptureService : Service() {
                             android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
                         ))
                 if (btActive) {
-                    showToast("提示：检测到蓝牙耳机通话，若对方声音偏小可切换外放或在设置中调整音频源")
+                    showToast(
+                        tr(
+                            "提示：检测到蓝牙耳机通话，若对方声音偏小可切换外放或在设置中调整音频源",
+                            "Tip: Bluetooth headset detected. If the other side sounds quiet, try speakerphone or change Audio Source in Settings.",
+                            "提示：偵測到藍牙耳機通話，若對方聲音偏小可切換擴音或在設定中調整音訊來源"
+                        )
+                    )
                 }
             }
         }
@@ -552,10 +590,14 @@ class ScreenCaptureService : Service() {
             isSessionRecording = true
 
             val modeLabel = when {
-                isReplay -> "回溯缓存中（保留最近 ${replayMinutes} 分钟 · 点保存即锁定）"
-                autoTriggered -> "已自动开始录屏录音"
-                currentMode == RecordMode.PLAN_A_SYSTEM_MUX -> "方案 A：无声录屏中"
-                else -> "方案 B：Shizuku 实时音画录制中"
+                isReplay -> tr(
+                    "回溯缓存中（保留最近 ${replayMinutes} 分钟 · 点保存即锁定）",
+                    "Replay buffering (last ${replayMinutes}m · tap Save to lock)",
+                    "回溯快取中（保留最近 ${replayMinutes} 分鐘 · 點儲存即鎖定）"
+                )
+                autoTriggered -> tr("已自动开始录屏录音", "Auto recording started", "已自動開始錄影錄音")
+                currentMode == RecordMode.PLAN_A_SYSTEM_MUX -> tr("方案 A：无声录屏中", "Plan A: Silent screen recording", "方案 A：無聲錄影中")
+                else -> tr("方案 B：Shizuku 实时音画录制中", "Plan B: Shizuku live A/V recording", "方案 B：Shizuku 即時音畫錄製中")
             }
 
             RecorderStateHolder.update {
@@ -579,14 +621,23 @@ class ScreenCaptureService : Service() {
                 showFloatingPill(isReplayUncommitted = isReplay)
             }
             if (autoTriggered) {
-                showToast(if (isReplay) "检测到通话，已开始静默回溯缓存" else "检测到通话，已自动开始录屏录音")
+                showToast(
+                    if (isReplay) {
+                        tr("检测到通话，已开始静默回溯缓存", "Call detected. Silent replay buffering started.", "偵測到通話，已開始靜默回溯快取")
+                    } else {
+                        tr("检测到通话，已自动开始录屏录音", "Call detected. Auto recording started.", "偵測到通話，已自動開始錄影錄音")
+                    }
+                )
             }
 
             startTimerLoop()
             true
         } catch (t: Throwable) {
             RecorderStateHolder.update {
-                it.copy(isRecording = false, statusMessage = "录屏启动失败：${t.message}")
+                it.copy(
+                    isRecording = false,
+                    statusMessage = tr("录屏启动失败：${t.message}", "Failed to start recording: ${t.message}", "錄影啟動失敗：${t.message}")
+                )
             }
             endRecordingSession(saveOutput = false)
             false
@@ -599,8 +650,8 @@ class ScreenCaptureService : Service() {
         if (pause && !rec.isPaused()) {
             pauseStartedWallMs = System.currentTimeMillis()
             rec.pause()
-            RecorderStateHolder.update { it.copy(isPaused = true, statusMessage = "⏸ 已暂停") }
-            updateNotification("⏸ 录屏已暂停")
+            RecorderStateHolder.update { it.copy(isPaused = true, statusMessage = tr("⏸ 已暂停", "⏸ Paused", "⏸ 已暫停")) }
+            updateNotification(tr("⏸ 录屏已暂停", "⏸ Recording paused", "⏸ 錄影已暫停"))
             mainHandler.post {
                 val state = RecorderStateHolder.state.value
                 floatingOverlay?.setUiState(state.isReplayBuffering && !state.isReplayCommitted, isPaused = true)
@@ -610,7 +661,7 @@ class ScreenCaptureService : Service() {
                     val state = RecorderStateHolder.state.value
                     try {
                         val sec = state.elapsedSec
-                        val timeStr = String.format("暂停 %02d:%02d", sec / 60, sec % 60)
+                        val timeStr = String.format(tr("暂停 %02d:%02d", "Paused %02d:%02d", "暫停 %02d:%02d"), sec / 60, sec % 60)
                         ShizukuManager.getOrBindService(applicationContext)?.updateExcludedOverlay(
                             timeStr, 0, state.isReplayBuffering && !state.isReplayCommitted, true
                         )
@@ -624,7 +675,7 @@ class ScreenCaptureService : Service() {
                 pauseStartedWallMs = 0L
             }
             rec.resume()
-            RecorderStateHolder.update { it.copy(isPaused = false, statusMessage = "▶ 已恢复录制") }
+            RecorderStateHolder.update { it.copy(isPaused = false, statusMessage = tr("▶ 已恢复录制", "▶ Recording resumed", "▶ 已恢復錄製")) }
             mainHandler.post {
                 val state = RecorderStateHolder.state.value
                 floatingOverlay?.setUiState(state.isReplayBuffering && !state.isReplayCommitted, isPaused = false)
@@ -653,7 +704,7 @@ class ScreenCaptureService : Service() {
         RecorderStateHolder.update {
             it.copy(
                 isReplayCommitted = true,
-                statusMessage = "✅ 已锁定保存 · 含前 $mins 分钟"
+                statusMessage = tr("✅ 已锁定保存 · 含前 $mins 分钟", "✅ Locked to save · includes last ${mins}m", "✅ 已鎖定儲存 · 含前 $mins 分鐘")
             )
         }
         mainHandler.post {
@@ -671,7 +722,13 @@ class ScreenCaptureService : Service() {
                 }
             }
         }
-        showToast("已锁定保存（含前 $mins 分钟），通话结束将自动合并")
+        showToast(
+            tr(
+                "已锁定保存（含前 $mins 分钟），通话结束将自动合并",
+                "Locked to save (includes last ${mins}m). Will auto-merge when call ends.",
+                "已鎖定儲存（含前 $mins 分鐘），通話結束將自動合併"
+            )
+        )
     }
 
     private fun handleStopRecordingOnly() {
@@ -681,8 +738,12 @@ class ScreenCaptureService : Service() {
                 releaseProjection()
                 stopSelf()
             } else {
-                val scopeLabel = if (AppSettings.getAutoCallScope(applicationContext) == AutoCallScope.WECHAT_ONLY) "微信通话" else "任意语音通话"
-                updateNotification("监听中：等待${scopeLabel}")
+                val scopeLabel = if (AppSettings.getAutoCallScope(applicationContext) == AutoCallScope.WECHAT_ONLY) {
+                    tr("微信通话", "WeChat calls", "微信通話")
+                } else {
+                    tr("任意语音通话", "voice calls", "任意語音通話")
+                }
+                updateNotification(tr("监听中：等待${scopeLabel}", "Monitoring: waiting for $scopeLabel", "監聽中：等待${scopeLabel}"))
             }
         }
     }
@@ -748,11 +809,11 @@ class ScreenCaptureService : Service() {
                 val timeStr = String.format("%02d:%02d", sec / 60, sec % 60)
                 val kb = writtenBytes / 1024L
                 val liveMsg = when {
-                    isPausedNow -> "⏸ 已暂停 · $timeStr"
-                    uncommittedReplay -> "回溯缓存中 · $timeStr"
-                    isReplay && isCommitted -> "✅ 已锁定保存 · $timeStr"
-                    currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME -> "录制中 · $timeStr · 音频 ${kb}KB"
-                    else -> "无声录屏中 · $timeStr"
+                    isPausedNow -> tr("⏸ 已暂停 · $timeStr", "⏸ Paused · $timeStr", "⏸ 已暫停 · $timeStr")
+                    uncommittedReplay -> tr("回溯缓存中 · $timeStr", "Replay buffering · $timeStr", "回溯快取中 · $timeStr")
+                    isReplay && isCommitted -> tr("✅ 已锁定保存 · $timeStr", "✅ Locked to save · $timeStr", "✅ 已鎖定儲存 · $timeStr")
+                    currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME -> tr("录制中 · $timeStr · 音频 ${kb}KB", "Recording · $timeStr · Audio ${kb}KB", "錄製中 · $timeStr · 音訊 ${kb}KB")
+                    else -> tr("无声录屏中 · $timeStr", "Silent recording · $timeStr", "無聲錄影中 · $timeStr")
                 }
 
                 RecorderStateHolder.update {
@@ -770,8 +831,8 @@ class ScreenCaptureService : Service() {
                     updateNotification(liveMsg)
                 }
                 val pillLabel = when {
-                    isPausedNow -> "暂停 $timeStr"
-                    uncommittedReplay -> "回溯 $timeStr"
+                    isPausedNow -> tr("暂停 $timeStr", "Paused $timeStr", "暫停 $timeStr")
+                    uncommittedReplay -> tr("回溯 $timeStr", "Replay $timeStr", "回溯 $timeStr")
                     else -> timeStr
                 }
                 mainHandler.post {
@@ -815,7 +876,7 @@ class ScreenCaptureService : Service() {
         var shizukuFinalStatus = ""
         if (currentMode == RecordMode.PLAN_B_SHIZUKU_REALTIME) {
             try {
-                shizukuFinalStatus = ShizukuManager.getOrBindServiceBlockingStatus()
+                shizukuFinalStatus = ShizukuManager.getOrBindServiceBlockingStatus(applicationContext)
                 // Only stop capture (keep UserService bound if monitoring is still active!)
                 if (isMonitoringActive) {
                     ShizukuManager.stopCaptureOnly()
@@ -858,7 +919,11 @@ class ScreenCaptureService : Service() {
                         isReplayBuffering = false,
                         isReplayCommitted = false,
                         audioPeak = 0,
-                        statusMessage = "通话时间过短，未生成可保存的回溯片段"
+                        statusMessage = tr(
+                            "通话时间过短，未生成可保存的回溯片段",
+                            "Call too short — no replay segments recorded",
+                            "通話時間過短，未產生可儲存的回溯片段"
+                        )
                     )
                 }
                 return
@@ -891,7 +956,11 @@ class ScreenCaptureService : Service() {
                         audioPeak = 0,
                         pendingReplayReview = pending,
                         pendingSessions = allPending,
-                        statusMessage = "通话已结束，待确认是否保存刚刚的回溯缓存（约 ${durSec} 秒，共 ${validSegments.size} 段）"
+                        statusMessage = tr(
+                            "通话已结束，待确认是否保存刚刚的回溯缓存（约 ${durSec} 秒，共 ${validSegments.size} 段）",
+                            "Call ended. Confirm to save replay buffer (~${durSec}s, ${validSegments.size} segments).",
+                            "通話已結束，待確認是否儲存剛剛的回溯快取（約 ${durSec} 秒，共 ${validSegments.size} 段）"
+                        )
                     )
                 }
                 promptUserForPendingSession(session)
@@ -925,9 +994,17 @@ class ScreenCaptureService : Service() {
             val uri = GallerySaver.saveVideoToGallery(applicationContext, file, galleryName)
             val saveDir = GallerySaver.getCurrentRelativeDir(applicationContext)
             val audioSummary = if (stats.hasAudioTrack) {
-                "✅ 含音画双轨（视频 ${stats.videoFramesWritten} 帧 / 音频 ${stats.audioFramesWritten} 帧）"
+                tr(
+                    "✅ 含音画双轨（视频 ${stats.videoFramesWritten} 帧 / 音频 ${stats.audioFramesWritten} 帧）",
+                    "✅ Video & Audio (${stats.videoFramesWritten}v / ${stats.audioFramesWritten}a frames)",
+                    "✅ 含音畫雙軌（影片 ${stats.videoFramesWritten} 幀／音訊 ${stats.audioFramesWritten} 幀）"
+                )
             } else {
-                "⚠️ 仅画面未录到音频轨（收到 ${stats.audioPcmBytesRead}B，$shizukuFinalStatus）"
+                tr(
+                    "⚠️ 仅画面未录到音频轨（收到 ${stats.audioPcmBytesRead}B，$shizukuFinalStatus）",
+                    "⚠️ Video only — no audio captured (${stats.audioPcmBytesRead}B, $shizukuFinalStatus)",
+                    "⚠️ 僅畫面未錄到音訊軌（收到 ${stats.audioPcmBytesRead}B，$shizukuFinalStatus）"
+                )
             }
             if (uri != null) {
                 // ONLY delete source temp copy AFTER verified MediaStore write & publish!
@@ -942,11 +1019,21 @@ class ScreenCaptureService : Service() {
                         audioPeak = 0,
                         lastOutputUri = uri.toString(),
                         lastOutputPath = "$saveDir/$galleryName",
-                        statusMessage = "录制完成！$audioSummary\n已保存到：$saveDir/$galleryName"
+                        statusMessage = tr(
+                            "录制完成！$audioSummary\n已保存到：$saveDir/$galleryName",
+                            "Recording complete! $audioSummary\nSaved to: $saveDir/$galleryName",
+                            "錄製完成！$audioSummary\n已儲存到：$saveDir/$galleryName"
+                        )
                     )
                 }
                 if (activeTriggerMode == TriggerMode.AUTO_FULL) {
-                    showToast("通话结束，录屏已自动保存到录像库")
+                    showToast(
+                        tr(
+                            "通话结束，录屏已自动保存到录像库",
+                            "Call ended. Recording saved to Library.",
+                            "通話結束，錄影已自動儲存到錄影庫"
+                        )
+                    )
                 }
             } else {
                 // Save failed -> PRESERVE original file in persistent PendingSessionStore for safe retry!
@@ -958,7 +1045,11 @@ class ScreenCaptureService : Service() {
                     singleOrMergedFilePath = file.absolutePath,
                     suggestedFileName = galleryName,
                     durationSec = ((endWallTimeMs - startWallTimeMs) / 1000L).coerceAtLeast(1L),
-                    lastError = "写入系统相册失败（可能存储空间不足），原片已安全保留，可清理空间后一键重试保存"
+                    lastError = tr(
+                        "写入系统相册失败（可能存储空间不足），原片已安全保留，可清理空间后一键重试保存",
+                        "Failed to save to gallery (storage may be low). Original preserved — free up space and retry.",
+                        "寫入系統相簿失敗（可能儲存空間不足），原片已安全保留，可清理空間後一鍵重試儲存"
+                    )
                 )
                 val allPending = PendingSessionStore.upsertSession(applicationContext, retrySession)
                 RecorderStateHolder.update {
@@ -967,11 +1058,21 @@ class ScreenCaptureService : Service() {
                         isPaused = false,
                         audioPeak = 0,
                         pendingSessions = allPending,
-                        statusMessage = "⚠️ 写入相册失败，原片已安全保留在本地待恢复队列，请释放空间后点击「重试保存」"
+                        statusMessage = tr(
+                            "⚠️ 写入相册失败，原片已安全保留在本地待恢复队列，请释放空间后点击「重试保存」",
+                            "⚠️ Save to gallery failed. Original preserved in pending queue — free up space and tap Retry Save.",
+                            "⚠️ 寫入相簿失敗，原片已安全保留在本機待復原佇列，請釋放空間後點擊「重試儲存」"
+                        )
                     )
                 }
                 promptUserForPendingSession(retrySession)
-                showToast("写入相册失败，已安全保留原片，可随时重试保存")
+                showToast(
+                    tr(
+                        "写入相册失败，已安全保留原片，可随时重试保存",
+                        "Save failed. Original preserved for retry.",
+                        "寫入相簿失敗，已安全保留原片，可隨時重試儲存"
+                    )
+                )
             }
         } else {
             val rawRecord = RawVideoRecord(
@@ -986,7 +1087,11 @@ class ScreenCaptureService : Service() {
                     isRecording = false,
                     audioPeak = 0,
                     pendingRawVideo = rawRecord,
-                    statusMessage = "无声录屏已保存，正在自动检索匹配的系统通话录音..."
+                    statusMessage = tr(
+                        "无声录屏已保存，正在自动检索匹配的系统通话录音...",
+                        "Silent recording saved. Searching for matching system call audio...",
+                        "無聲錄影已儲存，正在自動搜尋相符的系統通話錄音..."
+                    )
                 )
             }
             PlanACoordinator.autoMatchAndMux(applicationContext, rawRecord)
@@ -1026,10 +1131,14 @@ class ScreenCaptureService : Service() {
                         PendingReplayReview(s.sessionId, s.replayDirPath, s.segmentPaths, s.durationSec, s.createdAtMs)
                     },
                     pendingSessions = remaining,
-                    statusMessage = "已确认丢弃该待处理录像缓存，空间已释放"
+                    statusMessage = tr(
+                        "已确认丢弃该待处理录像缓存，空间已释放",
+                        "Pending recording cache discarded; space freed.",
+                        "已確認捨棄該待處理錄影快取，空間已釋放"
+                    )
                 )
             }
-            showToast("已确认丢弃该缓存")
+            showToast(tr("已确认丢弃该缓存", "Cache discarded", "已確認捨棄該快取"))
             if (!isMonitoringActive && !isSessionRecording) {
                 stopSelf()
             }
@@ -1049,7 +1158,11 @@ class ScreenCaptureService : Service() {
             if (segments.isEmpty()) {
                 val remaining = PendingSessionStore.removeSessionAndDeleteFiles(applicationContext, session.sessionId)
                 RecorderStateHolder.update {
-                    it.copy(isMuxing = false, pendingSessions = remaining, statusMessage = "未找到可保存的有效片段")
+                    it.copy(
+                        isMuxing = false,
+                        pendingSessions = remaining,
+                        statusMessage = tr("未找到可保存的有效片段", "No valid segments found to save", "未找到可儲存的有效片段")
+                    )
                 }
                 return
             }
@@ -1057,20 +1170,28 @@ class ScreenCaptureService : Service() {
                 it.copy(
                     isRecording = false,
                     isMuxing = true,
-                    statusMessage = "正在无损拼接回溯片段（共 ${segments.size} 段）..."
+                    statusMessage = tr(
+                        "正在无损拼接回溯片段（共 ${segments.size} 段）...",
+                        "Merging replay segments losslessly (${segments.size} segments)...",
+                        "正在無損拼接回溯片段（共 ${segments.size} 段）..."
+                    )
                 )
             }
             val targetDir = session.replayDirPath.takeIf { it.isNotBlank() }?.let { File(it).apply { mkdirs() } }
                 ?: PendingSessionStore.createSessionDir(applicationContext, session.sessionId)
             val mergedFile = File(targetDir, GallerySaver.generateFileName("ReplayMerged"))
-            val concatRes = Mp4Concatenator.concat(segments, mergedFile)
+            val concatRes = Mp4Concatenator.concat(segments, mergedFile, applicationContext)
             if (concatRes.isFailure || !mergedFile.isFile || mergedFile.length() <= 16_384L) {
                 runCatching { mergedFile.delete() }
-                val errMsg = concatRes.exceptionOrNull()?.message ?: "拼接结果为空"
+                val errMsg = concatRes.exceptionOrNull()?.message ?: tr("拼接结果为空", "Empty merge output", "拼接結果為空")
                 // KEEP all original segments intact for retry!
                 val failedSession = session.copy(
                     kind = PendingSessionKind.REPLAY_SAVE_RETRY,
-                    lastError = "回溯拼接失败：$errMsg（原始片段已完整保留，可稍后重试）"
+                    lastError = tr(
+                        "回溯拼接失败：$errMsg（原始片段已完整保留，可稍后重试）",
+                        "Replay merge failed: $errMsg (original segments preserved for retry)",
+                        "回溯拼接失敗：$errMsg（原始片段已完整保留，可稍後重試）"
+                    )
                 )
                 val allPending = PendingSessionStore.upsertSession(applicationContext, failedSession)
                 RecorderStateHolder.update {
@@ -1081,7 +1202,11 @@ class ScreenCaptureService : Service() {
                         isMuxing = false,
                         audioPeak = 0,
                         pendingSessions = allPending,
-                        statusMessage = "⚠️ 回溯拼接失败：$errMsg（已保留原始片段，可重试保存）"
+                        statusMessage = tr(
+                            "⚠️ 回溯拼接失败：$errMsg（已保留原始片段，可重试保存）",
+                            "⚠️ Replay merge failed: $errMsg (segments preserved for retry)",
+                            "⚠️ 回溯拼接失敗：$errMsg（已保留原始片段，可重試儲存）"
+                        )
                     )
                 }
                 return
@@ -1114,17 +1239,25 @@ class ScreenCaptureService : Service() {
                         PendingReplayReview(s.sessionId, s.replayDirPath, s.segmentPaths, s.durationSec, s.createdAtMs)
                     },
                     pendingSessions = remaining,
-                    statusMessage = "✅ 录像已完整保存至：$saveDir/$galleryName"
+                    statusMessage = tr(
+                        "✅ 录像已完整保存至：$saveDir/$galleryName",
+                        "✅ Recording saved to: $saveDir/$galleryName",
+                        "✅ 錄影已完整儲存至：$saveDir/$galleryName"
+                    )
                 )
             }
-            showToast("录像已保存到录像库与相册")
+            showToast(tr("录像已保存到录像库与相册", "Saved to Library & Gallery", "錄影已儲存到錄影庫與相簿"))
         } else {
             // Gallery write failed -> KEEP mergedFile safely in pending_recordings for retry!
             val retrySession = session.copy(
                 kind = if (session.segmentPaths.isNotEmpty()) PendingSessionKind.REPLAY_SAVE_RETRY else PendingSessionKind.SINGLE_SAVE_RETRY,
                 singleOrMergedFilePath = readyFile.absolutePath,
                 suggestedFileName = galleryName,
-                lastError = "写入系统相册失败（可能空间不足），已保留完整成片，清理空间后可直接一键重试保存"
+                lastError = tr(
+                    "写入系统相册失败（可能空间不足），已保留完整成片，清理空间后可直接一键重试保存",
+                    "Failed to save to gallery (storage may be low). Merged video preserved — free up space and retry.",
+                    "寫入系統相簿失敗（可能空間不足），已保留完整成片，清理空間後可直接一鍵重試儲存"
+                )
             )
             val allPending = PendingSessionStore.upsertSession(applicationContext, retrySession)
             RecorderStateHolder.update {
@@ -1136,10 +1269,20 @@ class ScreenCaptureService : Service() {
                     isMuxing = false,
                     audioPeak = 0,
                     pendingSessions = allPending,
-                    statusMessage = "⚠️ 写入相册失败，完整成片已安全保留，可稍后点击重试保存"
+                    statusMessage = tr(
+                        "⚠️ 写入相册失败，完整成片已安全保留，可稍后点击重试保存",
+                        "⚠️ Save to gallery failed. Video preserved — tap Retry Save later.",
+                        "⚠️ 寫入相簿失敗，完整成片已安全保留，可稍後點擊重試儲存"
+                    )
                 )
             }
-            showToast("写入相册失败，已安全保留成片，可稍后重试")
+            showToast(
+                tr(
+                    "写入相册失败，已安全保留成片，可稍后重试",
+                    "Save failed. Video preserved for retry.",
+                    "寫入相簿失敗，已安全保留成片，可稍後重試"
+                )
+            )
         }
     }
 
@@ -1191,10 +1334,14 @@ class ScreenCaptureService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ch = NotificationChannel(
             PROMPT_CHANNEL_ID,
-            "录像保存确认提醒",
+            tr("录像保存确认提醒", "Recording Save Prompts", "錄影儲存確認提醒"),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "通话结束或保存失败时提醒确认保存或重试"
+            description = tr(
+                "通话结束或保存失败时提醒确认保存或重试",
+                "Prompts to save replay recordings or retry failed saves",
+                "通話結束或儲存失敗時提醒確認儲存或重試"
+            )
         }
         nm.createNotificationChannel(ch)
 
@@ -1226,13 +1373,20 @@ class ScreenCaptureService : Service() {
 
         val timeStr = String.format("%02d:%02d", session.durationSec / 60, session.durationSec % 60)
         val title = when (session.kind) {
-            PendingSessionKind.REPLAY_REVIEW -> "通话已结束，是否保存回溯录屏？"
-            PendingSessionKind.SINGLE_SAVE_RETRY, PendingSessionKind.REPLAY_SAVE_RETRY -> "录像写入相册失败（原片已安全保留）"
-            PendingSessionKind.CRASH_RECOVERED -> "发现可恢复的历史录像缓存"
+            PendingSessionKind.REPLAY_REVIEW -> tr("通话已结束，是否保存回溯录屏？", "Call ended — save replay recording?", "通話已結束，是否儲存回溯錄影？")
+            PendingSessionKind.SINGLE_SAVE_RETRY, PendingSessionKind.REPLAY_SAVE_RETRY ->
+                tr("录像写入相册失败（原片已安全保留）", "Save to gallery failed (original preserved)", "錄影寫入相簿失敗（原片已安全保留）")
+            PendingSessionKind.CRASH_RECOVERED -> tr("发现可恢复的历史录像缓存", "Recoverable recording found", "發現可復原的歷史錄影快取")
         }
         val body = when (session.kind) {
-            PendingSessionKind.REPLAY_REVIEW -> "已缓存约 $timeStr（共 ${session.segmentPaths.size} 段），点击决定保存或丢弃"
-            else -> session.lastError.ifBlank { "点击立即重试保存至录像库" }
+            PendingSessionKind.REPLAY_REVIEW -> tr(
+                "已缓存约 $timeStr（共 ${session.segmentPaths.size} 段），点击决定保存或丢弃",
+                "Buffered ~$timeStr (${session.segmentPaths.size} segments). Tap to save or discard.",
+                "已快取約 $timeStr（共 ${session.segmentPaths.size} 段），點擊決定儲存或捨棄"
+            )
+            else -> session.lastError.ifBlank {
+                tr("点击立即重试保存至录像库", "Tap to retry saving to Library", "點擊立即重試儲存至錄影庫")
+            }
         }
         val n = NotificationCompat.Builder(this, PROMPT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_save)
@@ -1241,8 +1395,8 @@ class ScreenCaptureService : Service() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(false)
             .setContentIntent(openIntent)
-            .addAction(android.R.drawable.ic_menu_save, "保存至录像库", saveIntent)
-            .addAction(android.R.drawable.ic_menu_delete, "确认丢弃", discardIntent)
+            .addAction(android.R.drawable.ic_menu_save, tr("保存至录像库", "Save", "儲存至錄影庫"), saveIntent)
+            .addAction(android.R.drawable.ic_menu_delete, tr("确认丢弃", "Discard", "確認捨棄"), discardIntent)
             .build()
         nm.notify(nid, n)
     }
@@ -1301,12 +1455,30 @@ class ScreenCaptureService : Service() {
                     if (android.provider.Settings.canDrawOverlays(applicationContext)) {
                         showNormalFloatingPill(isReplayUncommitted)
                         if (!shizukuReady) {
-                            showToast("未运行 Shizuku，已改用常规悬浮球显示")
+                            showToast(
+                                tr(
+                                    "未运行 Shizuku，已改用常规悬浮球显示",
+                                    "Shizuku not running; using standard floating pill.",
+                                    "未執行 Shizuku，已改用常規懸浮球顯示"
+                                )
+                            )
                         } else {
-                            showToast("当前系统限制隐私悬浮窗，已自动改用常规悬浮球")
+                            showToast(
+                                tr(
+                                    "当前系统限制隐私悬浮窗，已自动改用常规悬浮球",
+                                    "Private overlay restricted by OS; using standard floating pill.",
+                                    "目前系統限制隱私懸浮窗，已自動改用常規懸浮球"
+                                )
+                            )
                         }
                     } else if (!shizukuReady) {
-                        showToast("请开启悬浮窗权限以显示录屏悬浮球（可在通知栏暂停/停止）")
+                        showToast(
+                            tr(
+                                "请开启悬浮窗权限以显示录屏悬浮球（可在通知栏暂停/停止）",
+                                "Grant overlay permission to show the floating pill (or use the notification controls).",
+                                "請開啟懸浮窗權限以顯示錄影懸浮球（可在通知欄暫停／停止）"
+                            )
+                        )
                     }
                 }
             }
@@ -1321,7 +1493,13 @@ class ScreenCaptureService : Service() {
         mainHandler.post {
             try {
                 if (!android.provider.Settings.canDrawOverlays(applicationContext)) {
-                    showToast("请先开启悬浮窗权限，才能在录屏时显示悬浮球")
+                    showToast(
+                        tr(
+                            "请先开启悬浮窗权限，才能在录屏时显示悬浮球",
+                            "Grant overlay permission to show the floating pill while recording.",
+                            "請先開啟懸浮窗權限，才能在錄影時顯示懸浮球"
+                        )
+                    )
                     return@post
                 }
                 floatingOverlay?.hide()
@@ -1374,10 +1552,14 @@ class ScreenCaptureService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ch = NotificationChannel(
             CHANNEL_ID,
-            "通话录屏服务",
+            tr("通话录屏服务", "Call Screen Recording Service", "通話錄影服務"),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "通话录屏前台保活、自动监听与快捷控制"
+            description = tr(
+                "通话录屏前台保活、自动监听与快捷控制",
+                "Foreground service for call recording, auto-monitoring, and quick controls",
+                "通話錄影前景保活、自動監聽與快捷控制"
+            )
         }
         nm.createNotificationChannel(ch)
     }
@@ -1391,7 +1573,7 @@ class ScreenCaptureService : Service() {
         )
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("通话录屏助手")
+            .setContentTitle(tr("通话录屏助手", "Call Screen Recorder", "通話錄影助手"))
             .setContentText(content)
             .setOngoing(true)
             .setContentIntent(openIntent)
@@ -1404,7 +1586,7 @@ class ScreenCaptureService : Service() {
                 Intent(this, ScreenCaptureService::class.java).apply { action = ACTION_COMMIT_REPLAY },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
-            builder.addAction(android.R.drawable.ic_menu_save, "保存回溯", saveIntent)
+            builder.addAction(android.R.drawable.ic_menu_save, tr("保存回溯", "Save Replay", "儲存回溯"), saveIntent)
         }
         if (state.isRecording) {
             if (!state.isReplayBuffering || state.isReplayCommitted) {
@@ -1416,7 +1598,7 @@ class ScreenCaptureService : Service() {
                 )
                 builder.addAction(
                     if (state.isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
-                    if (state.isPaused) "继续录屏" else "暂停录屏",
+                    if (state.isPaused) tr("继续录屏", "Resume", "繼續錄影") else tr("暂停录屏", "Pause", "暫停錄影"),
                     togglePauseIntent
                 )
             }
@@ -1426,7 +1608,7 @@ class ScreenCaptureService : Service() {
                 Intent(this, ScreenCaptureService::class.java).apply { action = ACTION_STOP_RECORDING },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
-            builder.addAction(android.R.drawable.ic_media_pause, "停止录屏", stopRecIntent)
+            builder.addAction(android.R.drawable.ic_media_pause, tr("停止录屏", "Stop", "停止錄影"), stopRecIntent)
         }
         if (isMonitoringActive) {
             val stopAllIntent = PendingIntent.getService(
@@ -1435,7 +1617,7 @@ class ScreenCaptureService : Service() {
                 Intent(this, ScreenCaptureService::class.java).apply { action = ACTION_STOP_ALL },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
-            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "退出监听", stopAllIntent)
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, tr("退出监听", "Stop Monitor", "退出監聽"), stopAllIntent)
         }
 
         return builder.build()

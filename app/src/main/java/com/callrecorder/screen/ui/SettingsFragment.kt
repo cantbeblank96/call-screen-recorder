@@ -19,6 +19,7 @@ import com.callrecorder.screen.databinding.FragmentSettingsBinding
 import com.callrecorder.screen.guide.DeviceGuideActivity
 import com.callrecorder.screen.guide.DeviceGuideProvider
 import com.callrecorder.screen.i18n.LanguageManager
+import com.callrecorder.screen.i18n.tr
 import com.callrecorder.screen.mux.CallRecordingScanner
 import com.callrecorder.screen.mux.PlanACompatLevel
 import com.callrecorder.screen.mux.PlanACompatibilityChecker
@@ -91,14 +92,14 @@ class SettingsFragment : Fragment() {
         val useHevc = AppSettings.getUseHevcEncoder(ctx)
         val quality = AppSettings.getVideoQuality(ctx)
         binding.btnPickQuality.text = if (spaceSaving) {
-            "720P · 省空间"
+            tr("720P · 省空间", "720P · Compact", "720P · 省空間")
         } else if (quality == VideoQuality.HD_720P) {
             "720P"
         } else {
             "1080P"
         }
         val fps = AppSettings.getVideoFps(ctx)
-        binding.btnPickFps.text = if (spaceSaving) "15 FPS · 省空间" else "$fps FPS"
+        binding.btnPickFps.text = if (spaceSaving) tr("15 FPS · 省空间", "15 FPS · Compact", "15 FPS · 省空間") else "$fps FPS"
         binding.btnPickQuality.isEnabled = !spaceSaving
         binding.btnPickFps.isEnabled = !spaceSaving
         binding.btnPickQuality.alpha = if (spaceSaving) 0.55f else 1.0f
@@ -111,7 +112,11 @@ class SettingsFragment : Fragment() {
             refreshAllUi()
             Toast.makeText(
                 requireContext(),
-                if (checked) "已开启省空间模式" else "已关闭省空间模式",
+                if (checked) {
+                    tr("已开启省空间模式", "Space-Saving Mode enabled", "已開啟省空間模式")
+                } else {
+                    tr("已关闭省空间模式", "Space-Saving Mode disabled", "已關閉省空間模式")
+                },
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -122,14 +127,22 @@ class SettingsFragment : Fragment() {
             AppSettings.setUseHevcEncoder(requireContext(), checked)
             Toast.makeText(
                 requireContext(),
-                if (checked) "已启用 H.265 (HEVC) 硬件编码" else "已切回通用 H.264 编码",
+                if (checked) {
+                    tr("已启用 H.265 (HEVC) 硬件编码", "H.265 (HEVC) hardware encoding enabled", "已啟用 H.265 (HEVC) 硬體編碼")
+                } else {
+                    tr("已切回通用 H.264 编码", "Switched back to H.264 encoding", "已切回通用 H.264 編碼")
+                },
                 Toast.LENGTH_SHORT
             ).show()
         }
 
         val freeGb = AppSettings.getAvailableStorageBytes() / (1024.0 * 1024.0 * 1024.0)
-        val lowWarn = if (AppSettings.getAvailableStorageBytes() < AppSettings.LOW_STORAGE_THRESHOLD_BYTES) " · 空间偏紧" else ""
-        binding.tvStorageFreeHint.text = "手机剩余空间：%.1f GB%s".format(freeGb, lowWarn)
+        val lowWarn = if (AppSettings.getAvailableStorageBytes() < AppSettings.LOW_STORAGE_THRESHOLD_BYTES) {
+            tr(" · 空间偏紧", " · Low", " · 空間偏緊")
+        } else {
+            ""
+        }
+        binding.tvStorageFreeHint.text = tr("手机剩余空间：%.1f GB%s", "Free storage: %.1f GB%s", "手機剩餘空間：%.1f GB%s").format(freeGb, lowWarn)
 
         val saveRel = AppSettings.getSaveRelativeDir(ctx)
         binding.tvSaveLocationSummary.text = "/storage/emulated/0/$saveRel"
@@ -143,7 +156,7 @@ class SettingsFragment : Fragment() {
         binding.tvSettingsGainLabel.text = getString(R.string.settings_gain_slider, "%.1f".format(gain))
 
         val src = AudioSourceOptions.byId(AppSettings.getAudioSource(ctx))
-        binding.tvSettingsAudioSummary.text = getString(R.string.settings_audio_summary, src.title, src.description)
+        binding.tvSettingsAudioSummary.text = getString(R.string.settings_audio_summary, src.displayTitle(ctx), src.displayDescription(ctx))
 
         val shizukuShort: String
         when (ShizukuInstaller.getStage(ctx)) {
@@ -168,7 +181,7 @@ class SettingsFragment : Fragment() {
                 binding.btnSettingsShizuku.text = getString(R.string.settings_shizuku_btn_ok)
             }
         }
-        binding.tvPlanBCollapsedSummary.text = "$shizukuShort · ${src.title} · ${"%.1f".format(gain)}x"
+        binding.tvPlanBCollapsedSummary.text = "$shizukuShort · ${src.displayTitle(ctx)} · ${"%.1f".format(gain)}x"
 
         applyExpandState()
         refreshPlanAStatus()
@@ -243,11 +256,11 @@ class SettingsFragment : Fragment() {
                     MaterialAlertDialogBuilder(requireContext())
                         .setTitle(compat.title)
                         .setMessage(compat.detail)
-                        .setPositiveButton("切回 Shizuku 双录") { _, _ ->
+                        .setPositiveButton(tr("切回 Shizuku 双录", "Switch to Shizuku", "切回 Shizuku 雙錄")) { _, _ ->
                             AppSettings.setRecordMode(requireContext(), RecordMode.PLAN_B_SHIZUKU_REALTIME)
                             binding.settingsModeGroup.check(R.id.btnSettingsModeB)
                         }
-                        .setNegativeButton("继续使用", null)
+                        .setNegativeButton(tr("继续使用", "Continue", "繼續使用"), null)
                         .show()
                 }
             }
@@ -294,14 +307,15 @@ class SettingsFragment : Fragment() {
         }
 
         binding.btnSettingsAudioSource.setOnClickListener {
-            val items = AudioSourceOptions.ALL.map { "${it.title}\n${it.description}" }.toTypedArray()
+            val ctx = requireContext()
+            val items = AudioSourceOptions.ALL.map { "${it.displayTitle(ctx)}\n${it.displayDescription(ctx)}" }.toTypedArray()
             val cur = AudioSourceOptions.ALL.indexOfFirst {
-                it.sourceId == AppSettings.getAudioSource(requireContext())
+                it.sourceId == AppSettings.getAudioSource(ctx)
             }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(requireContext())
+            MaterialAlertDialogBuilder(ctx)
                 .setTitle(getString(R.string.settings_pick_audio_title))
                 .setSingleChoiceItems(items, cur) { d, which ->
-                    AppSettings.setAudioSource(requireContext(), AudioSourceOptions.ALL[which].sourceId)
+                    AppSettings.setAudioSource(ctx, AudioSourceOptions.ALL[which].sourceId)
                     refreshAllUi()
                     d.dismiss()
                 }
@@ -310,12 +324,13 @@ class SettingsFragment : Fragment() {
         }
 
         binding.sliderSettingsGain.addOnChangeListener { _, value, _ ->
-            AppSettings.setAudioGain(requireContext(), value)
+            val ctx = requireContext()
+            AppSettings.setAudioGain(ctx, value)
             binding.tvSettingsGainLabel.text = getString(R.string.settings_gain_slider, "%.1f".format(value))
-            val src = AudioSourceOptions.byId(AppSettings.getAudioSource(requireContext()))
-            val stage = ShizukuInstaller.getStage(requireContext())
+            val src = AudioSourceOptions.byId(AppSettings.getAudioSource(ctx))
+            val stage = ShizukuInstaller.getStage(ctx)
             val short = if (stage == ShizukuSetupStage.READY) getString(R.string.settings_shizuku_short_ready) else "Shizuku"
-            binding.tvPlanBCollapsedSummary.text = "$short · ${src.title} · ${"%.1f".format(value)}x"
+            binding.tvPlanBCollapsedSummary.text = "$short · ${src.displayTitle(ctx)} · ${"%.1f".format(value)}x"
         }
 
         binding.btnSettingsAllFiles.setOnClickListener {
@@ -328,8 +343,14 @@ class SettingsFragment : Fragment() {
                 setText(CallRecordingScanner.getCustomDir(requireContext()) ?: "")
             }
             MaterialAlertDialogBuilder(requireContext())
-                .setTitle("自定义系统录音目录")
-                .setMessage("输入保存通话/微信录音的绝对路径（留空则仅使用内置目录）：")
+                .setTitle(tr("自定义系统录音目录", "Custom Call Recording Folder", "自訂系統錄音目錄"))
+                .setMessage(
+                    tr(
+                        "输入保存通话/微信录音的绝对路径（留空则仅使用内置目录）：",
+                        "Enter the absolute path for call/WeChat recordings (leave blank for defaults):",
+                        "輸入儲存通話／微信錄音的絕對路徑（留空則僅使用內建目錄）："
+                    )
+                )
                 .setView(input)
                 .setPositiveButton(getString(R.string.common_save)) { _, _ ->
                     CallRecordingScanner.setCustomDir(requireContext(), input.text.toString())
@@ -362,10 +383,10 @@ class SettingsFragment : Fragment() {
     private fun showSaveLocationPicker() {
         val ctx = requireContext()
         val presets = arrayOf(
-            "Movies/CallScreenRecorder · 默认",
-            "DCIM/CallScreenRecorder · 相册",
+            tr("Movies/CallScreenRecorder · 默认", "Movies/CallScreenRecorder · Default", "Movies/CallScreenRecorder · 預設"),
+            tr("DCIM/CallScreenRecorder · 相册", "DCIM/CallScreenRecorder · Gallery", "DCIM/CallScreenRecorder · 相簿"),
             "Movies/WeChatScreenRecords",
-            "自定义目录…"
+            tr("自定义目录…", "Custom folder…", "自訂目錄…")
         )
         val presetValues = arrayOf(
             "Movies/CallScreenRecorder",
@@ -390,7 +411,13 @@ class SettingsFragment : Fragment() {
                     }
                     MaterialAlertDialogBuilder(ctx)
                         .setTitle(getString(R.string.settings_save_location))
-                        .setMessage("受 Android 10+ 媒体库规范限制，保存路径需位于 Movies/ 或 DCIM/ 下（只填文件夹名会自动放入 Movies/）：")
+                        .setMessage(
+                            tr(
+                                "受 Android 10+ 媒体库规范限制，保存路径需位于 Movies/ 或 DCIM/ 下（只填文件夹名会自动放入 Movies/）：",
+                                "Due to Android 10+ MediaStore rules, the path must be under Movies/ or DCIM/ (a folder name alone is placed under Movies/):",
+                                "受 Android 10+ 媒體庫規範限制，儲存路徑需位於 Movies/ 或 DCIM/ 下（只填資料夾名會自動放入 Movies/）："
+                            )
+                        )
                         .setView(input)
                         .setPositiveButton(getString(R.string.common_save)) { _, _ ->
                             applyNewSaveLocationAndPromptMigration(current, input.text.toString())
@@ -410,7 +437,15 @@ class SettingsFragment : Fragment() {
         refreshAllUi()
 
         if (newDir.equals(oldDir, ignoreCase = true)) {
-            Toast.makeText(ctx, "保存路径保持不变：/storage/emulated/0/$newDir", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                ctx,
+                tr(
+                    "保存路径保持不变：/storage/emulated/0/$newDir",
+                    "Save location unchanged: /storage/emulated/0/$newDir",
+                    "儲存路徑保持不變：/storage/emulated/0/$newDir"
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
 
@@ -420,21 +455,39 @@ class SettingsFragment : Fragment() {
             withContext(Dispatchers.Main) {
                 if (!isAdded) return@withContext
                 if (candidates.isEmpty()) {
-                    Toast.makeText(requireContext(), "已修改保存位置：/storage/emulated/0/$newDir", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        requireContext(),
+                        tr(
+                            "已修改保存位置：/storage/emulated/0/$newDir",
+                            "Save location updated: /storage/emulated/0/$newDir",
+                            "已修改儲存位置：/storage/emulated/0/$newDir"
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
                     return@withContext
                 }
                 val totalMb = candidates.sumOf { it.sizeBytes } / (1024.0 * 1024.0)
                 MaterialAlertDialogBuilder(requireContext())
-                    .setTitle("迁移历史视频？")
+                    .setTitle(tr("迁移历史视频？", "Migrate Existing Videos?", "遷移歷史影片？"))
                     .setMessage(
-                        "保存位置已改为：\n/storage/emulated/0/$newDir\n\n" +
-                            "原目录还有 ${candidates.size} 个历史视频（%.1f MB），是否一键迁移？".format(totalMb)
+                        tr(
+                            "保存位置已改为：\n/storage/emulated/0/$newDir\n\n" +
+                                "原目录还有 ${candidates.size} 个历史视频（%.1f MB），是否一键迁移？",
+                            "Save location changed to:\n/storage/emulated/0/$newDir\n\n" +
+                                "${candidates.size} existing videos (%.1f MB) remain in the previous folder. Migrate them now?",
+                            "儲存位置已改為：\n/storage/emulated/0/$newDir\n\n" +
+                                "原目錄還有 ${candidates.size} 個歷史影片（%.1f MB），是否一鍵遷移？"
+                        ).format(totalMb)
                     )
-                    .setPositiveButton("一键迁移 (${candidates.size})") { _, _ ->
+                    .setPositiveButton(tr("一键迁移 (${candidates.size})", "Migrate All (${candidates.size})", "一鍵遷移 (${candidates.size})")) { _, _ ->
                         runHistoricalVideoMigration(candidates, newDir)
                     }
-                    .setNegativeButton("暂不迁移") { _, _ ->
-                        Toast.makeText(requireContext(), "已修改保存位置", Toast.LENGTH_SHORT).show()
+                    .setNegativeButton(tr("暂不迁移", "Skip", "暫不遷移")) { _, _ ->
+                        Toast.makeText(
+                            requireContext(),
+                            tr("已修改保存位置", "Save location updated", "已修改儲存位置"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                     .show()
             }
@@ -452,7 +505,11 @@ class SettingsFragment : Fragment() {
             setPadding(dp(22), dp(14), dp(22), dp(12))
         }
         val tvStatus = TextView(ctx).apply {
-            text = "正在迁移历史视频至 /storage/emulated/0/$targetDir …"
+            text = tr(
+                "正在迁移历史视频至 /storage/emulated/0/$targetDir …",
+                "Migrating videos to /storage/emulated/0/$targetDir …",
+                "正在遷移歷史影片至 /storage/emulated/0/$targetDir …"
+            )
             textSize = 13f
             setPadding(0, 0, 0, dp(10))
         }
@@ -471,7 +528,7 @@ class SettingsFragment : Fragment() {
         box.addView(tvCount)
 
         val dlg = MaterialAlertDialogBuilder(ctx)
-            .setTitle("📦 正在迁移历史视频")
+            .setTitle(tr("📦 正在迁移历史视频", "📦 Migrating Videos", "📦 正在遷移歷史影片"))
             .setView(box)
             .setCancelable(false)
             .show()
@@ -483,7 +540,7 @@ class SettingsFragment : Fragment() {
             videos.forEachIndexed { idx, item ->
                 withContext(Dispatchers.Main) {
                     if (dlg.isShowing) {
-                        tvStatus.text = "正在迁移：${item.displayName}"
+                        tvStatus.text = tr("正在迁移：${item.displayName}", "Migrating: ${item.displayName}", "正在遷移：${item.displayName}")
                         pb.progress = idx
                         tvCount.text = "${idx} / ${videos.size}"
                     }
@@ -511,22 +568,40 @@ class SettingsFragment : Fragment() {
                 if (!isAdded) return@withContext
                 val msg = buildString {
                     if (failCount == 0 && copiedKeepOldCount == 0) {
-                        append("已成功将全部 $okCount 个历史录像完整迁移至：\n/storage/emulated/0/$targetDir")
+                        append(
+                            tr(
+                                "已成功将全部 $okCount 个历史录像完整迁移至：\n/storage/emulated/0/$targetDir",
+                                "Successfully migrated all $okCount videos to:\n/storage/emulated/0/$targetDir",
+                                "已成功將全部 $okCount 個歷史錄影完整遷移至：\n/storage/emulated/0/$targetDir"
+                            )
+                        )
                     } else {
-                        append("迁移结果统计：\n")
-                        append("• 完整迁移：$okCount 个\n")
+                        append(tr("迁移结果统计：\n", "Migration summary:\n", "遷移結果統計：\n"))
+                        append(tr("• 完整迁移：$okCount 个\n", "• Migrated: $okCount\n", "• 完整遷移：$okCount 個\n"))
                         if (copiedKeepOldCount > 0) {
-                            append("• 已复制到新目录（旧目录副本因系统权限未删）：$copiedKeepOldCount 个\n")
+                            append(
+                                tr(
+                                    "• 已复制到新目录（旧目录副本因系统权限未删）：$copiedKeepOldCount 个\n",
+                                    "• Copied (old copy kept due to OS permissions): $copiedKeepOldCount\n",
+                                    "• 已複製到新目錄（舊目錄副本因系統權限未刪）：$copiedKeepOldCount 個\n"
+                                )
+                            )
                         }
                         if (failCount > 0) {
-                            append("• 未迁移（失败）：$failCount 个（原文件已完整保留，可稍后重试）")
+                            append(
+                                tr(
+                                    "• 未迁移（失败）：$failCount 个（原文件已完整保留，可稍后重试）",
+                                    "• Failed: $failCount (originals preserved, retry later)",
+                                    "• 未遷移（失敗）：$failCount 個（原檔案已完整保留，可稍後重試）"
+                                )
+                            )
                         }
                     }
                 }
                 MaterialAlertDialogBuilder(requireContext())
-                    .setTitle("✅ 历史视频迁移完成")
+                    .setTitle(tr("✅ 历史视频迁移完成", "✅ Video Migration Complete", "✅ 歷史影片遷移完成"))
                     .setMessage(msg)
-                    .setPositiveButton("知道了", null)
+                    .setPositiveButton(tr("知道了", "OK", "知道了"), null)
                     .show()
             }
         }

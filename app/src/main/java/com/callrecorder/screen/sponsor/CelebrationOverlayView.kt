@@ -16,6 +16,7 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.LinearInterpolator
+import com.callrecorder.screen.i18n.tr
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -118,6 +119,7 @@ class CelebrationOverlayView @JvmOverloads constructor(
     private var level: Int = 0
     private var bannerTitle: String = ""
     private var bannerSubtitle: String = ""
+    private var tapHintText: String = ""
     private var elapsedSec: Float = 0f
     private var durationSec: Float = 4.6f
     private var lastFrameNs: Long = 0L
@@ -145,6 +147,7 @@ class CelebrationOverlayView @JvmOverloads constructor(
         level = celebrationLevel.coerceAtLeast(0)
         bannerTitle = title
         bannerSubtitle = subtitle
+        tapHintText = context.tr("轻触屏幕任意位置继续", "Tap anywhere to continue", "輕觸螢幕任意位置繼續")
         onFinished = onComplete
         elapsedSec = 0f
         durationSec = when {
@@ -1199,7 +1202,7 @@ class CelebrationOverlayView @JvmOverloads constructor(
             hintTextPaint.textSize = 11.5f * d
             hintTextPaint.color = 0xFF94A3B8.toInt()
             hintTextPaint.alpha = (195 * globalAlpha).toInt().coerceIn(0, 255)
-            canvas.drawText("轻触屏幕任意位置继续", 0f, cardH / 2f - 14f * d, hintTextPaint)
+            canvas.drawText(tapHintText, 0f, cardH / 2f - 14f * d, hintTextPaint)
         }
 
         canvas.restore()

@@ -8,6 +8,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.callrecorder.screen.BuildConfig
+import com.callrecorder.screen.i18n.tr
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -383,14 +384,24 @@ object SponsorManager {
 
     fun getCachedAccount(context: Context): UserAccountState? {
         val raw = sp(context).getString(KEY_ACCOUNT_JSON, null) ?: return null
-        return runCatching { parseAccountState(JSONObject(raw)) }.getOrNull()
+        return runCatching { parseAccountState(context, JSONObject(raw)) }.getOrNull()
     }
 
     fun getDeviceDisplayName(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(44)
 
+    private fun localizeDefaultNickname(context: Context, raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.isEmpty() || trimmed == "热心朋友") {
+            context.tr("热心朋友", "Kind Friend", "熱心朋友")
+        } else {
+            trimmed
+        }
+    }
+
     fun getLocalNickname(context: Context): String {
         getCachedAccount(context)?.nickname?.takeIf { it.isNotBlank() }?.let { return it }
-        return sp(context).getString(KEY_LOCAL_NICKNAME, null)?.takeIf { it.isNotBlank() } ?: "热心朋友"
+        val saved = sp(context).getString(KEY_LOCAL_NICKNAME, null) ?: ""
+        return localizeDefaultNickname(context, saved)
     }
 
     fun saveLocalNickname(context: Context, nickname: String) {
@@ -420,6 +431,15 @@ object SponsorManager {
         level == 3 -> "炽焰传说大佬"
         level == 4 -> "皇冠荣耀大佬"
         else -> "宇宙传奇大佬"
+    }
+
+    fun levelTitle(context: Context, level: Int): String = when {
+        level <= 0 -> context.tr("暖心支持者", "Supporter", "暖心支持者")
+        level == 1 -> context.tr("永久咖啡大佬", "Coffee Patron", "永久咖啡大佬")
+        level == 2 -> context.tr("璀璨星光大佬", "Starlight Patron", "璀璨星光大佬")
+        level == 3 -> context.tr("炽焰传说大佬", "Meteor Legend", "熾焰傳說大佬")
+        level == 4 -> context.tr("皇冠荣耀大佬", "Crown Nova", "皇冠榮耀大佬")
+        else -> context.tr("宇宙传奇大佬", "Cosmic Legend", "宇宙傳奇大佬")
     }
 
     fun nextMilestoneFen(totalAmountFen: Long): Long {
@@ -467,17 +487,80 @@ object SponsorManager {
         )
     }
 
+    fun defaultPreviewCard(context: Context): RemoteSponsorCard {
+        return RemoteSponsorCard(
+            enabled = true,
+            monthlyCap = SponsorConfig.DEFAULT_MONTHLY_CAP,
+            countdownSec = SponsorConfig.DEFAULT_COUNTDOWN_SEC,
+            title = context.tr(
+                "感谢使用通话录屏助手",
+                "Thanks for using CallScreenRecorder",
+                "感謝使用通話錄屏助手"
+            ),
+            body = context.tr(
+                "本软件核心功能全部免费且开源，绝不接入任何第三方流氓广告 SDK。\n\n" +
+                    "注册账号即送 30 天免打扰；每个自然月最多展示 4 次赞助提示页，累计赞助每满 ¥10 自动解锁 1 台手机永久免打扰！",
+                "Free & open-source with zero third-party ad SDKs.\n\n" +
+                    "Register for a free 30-day ad-free trial. Sponsor prompts appear at most 4 times per month, and every ¥10 cumulative unlocks 1 lifetime ad-free device slot!",
+                "本軟體核心功能完全免費開源，絕不接入任何第三方廣告 SDK。\n\n" +
+                    "註冊帳號即送 30 天免打擾；每月最多顯示 4 次贊助提示，累計贊助每滿 ¥10 自動解鎖 1 台裝置永久免打擾！"
+            ),
+            actionText = context.tr(
+                "点击卡片前往赞助支持（¥1 起）",
+                "Tap to support (from ¥1)",
+                "點擊卡片前往贊助支持（¥1 起）"
+            ),
+            actionUrl = SponsorConfig.DEFAULT_AFDIAN_URL,
+            afdianUrl = SponsorConfig.DEFAULT_AFDIAN_URL,
+            totalSupporters = 3,
+            topSponsors = listOf(
+                LeaderboardEntry(
+                    1,
+                    context.tr("（预览示例）咖啡大佬", "(Sample) Coffee Patron", "（預覽範例）咖啡大佬"),
+                    40.0,
+                    4000L,
+                    3,
+                    levelTitle(context, 3)
+                ),
+                LeaderboardEntry(
+                    2,
+                    context.tr("（预览示例）星光支持者", "(Sample) Starlight Supporter", "（預覽範例）星光支持者"),
+                    20.0,
+                    2000L,
+                    2,
+                    levelTitle(context, 2)
+                ),
+                LeaderboardEntry(
+                    3,
+                    context.tr("（预览示例）热心朋友", "(Sample) Kind Friend", "（預覽範例）熱心朋友"),
+                    10.0,
+                    1000L,
+                    1,
+                    levelTitle(context, 1)
+                )
+            )
+        )
+    }
+
     // -----------------------------------------------------------------------
     // HTTP Helpers (with automatic multi-tier failover via EndpointResolver)
     // -----------------------------------------------------------------------
     private fun postJson(context: Context, path: String, body: JSONObject, requireAuth: Boolean = false): JSONObject {
         val token = getSessionToken(context)
         if (requireAuth) {
-            require(!token.isNullOrEmpty()) { "请先登录或注册账号后再操作" }
+            require(!token.isNullOrEmpty()) {
+                context.tr("请先登录或注册账号后再操作", "Please sign in or register first", "請先登入或註冊帳號後再操作")
+            }
         }
         val manual = getCustomServerBaseUrl(context)
         val firstUrl = EndpointResolver.resolveActiveEndpoint(context, forceRefresh = false)
-        require(firstUrl.isNotEmpty()) { "暂时无法连接服务器，请检查网络或稍后再试" }
+        require(firstUrl.isNotEmpty()) {
+            context.tr(
+                "暂时无法连接服务器，请检查网络或稍后再试",
+                "Server unreachable. Check your network and try again",
+                "暫時無法連線伺服器，請檢查網路或稍後再試"
+            )
+        }
 
         return try {
             executePostJson(context, firstUrl, path, body, token, requireAuth)
@@ -516,7 +599,7 @@ object SponsorManager {
                 sp(context).edit().remove(KEY_SESSION_TOKEN).apply()
             }
             val detail = runCatching { JSONObject(respText).optString("detail") }.getOrNull()
-            error(detail?.takeIf { it.isNotBlank() } ?: "请求失败（HTTP $code）")
+            error(detail?.takeIf { it.isNotBlank() } ?: context.tr("请求失败（HTTP $code）", "Request failed (HTTP $code)", "請求失敗（HTTP $code）"))
         }
         return JSONObject(respText)
     }
@@ -524,11 +607,13 @@ object SponsorManager {
     private fun getJson(context: Context, pathAndQuery: String, requireAuth: Boolean = false, timeoutMs: Int = 5000): JSONObject {
         val token = getSessionToken(context)
         if (requireAuth) {
-            require(!token.isNullOrEmpty()) { "请先登录账号" }
+            require(!token.isNullOrEmpty()) { context.tr("请先登录账号", "Please sign in first", "請先登入帳號") }
         }
         val manual = getCustomServerBaseUrl(context)
         val firstUrl = EndpointResolver.resolveActiveEndpoint(context, forceRefresh = false)
-        require(firstUrl.isNotEmpty()) { "暂时无法连接服务器，请检查网络" }
+        require(firstUrl.isNotEmpty()) {
+            context.tr("暂时无法连接服务器，请检查网络", "Server unreachable. Check your network", "暫時無法連線伺服器，請檢查網路")
+        }
 
         return try {
             executeGetJson(context, firstUrl, pathAndQuery, token, requireAuth, timeoutMs)
@@ -564,12 +649,12 @@ object SponsorManager {
                 sp(context).edit().remove(KEY_SESSION_TOKEN).apply()
             }
             val detail = runCatching { JSONObject(respText).optString("detail") }.getOrNull()
-            error(detail?.takeIf { it.isNotBlank() } ?: "请求失败（HTTP $code）")
+            error(detail?.takeIf { it.isNotBlank() } ?: context.tr("请求失败（HTTP $code）", "Request failed (HTTP $code)", "請求失敗（HTTP $code）"))
         }
         return JSONObject(respText)
     }
 
-    private fun parseAccountState(json: JSONObject): UserAccountState {
+    private fun parseAccountState(context: Context, json: JSONObject): UserAccountState {
         val devArr = json.optJSONArray("devices")
         val devs = mutableListOf<BoundDevice>()
         if (devArr != null) {
@@ -579,7 +664,7 @@ object SponsorManager {
                     BoundDevice(
                         deviceHash = d.optString("device_hash", ""),
                         maskedDeviceId = d.optString("masked_device_id", ""),
-                        deviceName = d.optString("device_name", "Android 设备"),
+                        deviceName = d.optString("device_name", context.tr("Android 设备", "Android Device", "Android 裝置")),
                         slotType = d.optString("slot_type", "NONE"),
                         isCurrent = d.optBoolean("is_current", false),
                         lastSeenAt = d.optLong("last_seen_at", 0L)
@@ -597,11 +682,11 @@ object SponsorManager {
             needEmailVerifyPrompt = json.optBoolean("need_email_verify_prompt", false),
             appealEmail = json.optString("appeal_email", ""),
             smtpConfigured = json.optBoolean("smtp_configured", false),
-            nickname = json.optString("nickname", "热心朋友").ifBlank { "热心朋友" },
+            nickname = localizeDefaultNickname(context, json.optString("nickname", "")),
             avatarUrl = json.optString("avatar_url", ""),
             totalAmountFen = totalFen,
             celebrationLevel = lvl,
-            levelTitle = json.optString("level_title", levelTitle(lvl)),
+            levelTitle = levelTitle(context, lvl),
             lifetimeSlotsTotal = json.optInt("lifetime_slots_total", (totalFen / LIFETIME_THRESHOLD_FEN).toInt()),
             lifetimeSlotsUsed = json.optInt("lifetime_slots_used", 0),
             lifetimeSlotsAvailable = json.optInt("lifetime_slots_available", 0),
@@ -616,7 +701,7 @@ object SponsorManager {
     }
 
     private fun persistAccountAndLicense(context: Context, respJson: JSONObject): UserAccountState {
-        val state = parseAccountState(respJson)
+        val state = parseAccountState(context, respJson)
         val editor = sp(context).edit()
         respJson.optString("session_token", "").takeIf { it.isNotBlank() }?.let {
             editor.putString(KEY_SESSION_TOKEN, it)
@@ -725,9 +810,11 @@ object SponsorManager {
 
     fun resetAvatar(context: Context): Result<UserAccountState> = runCatching {
         val token = getSessionToken(context)
-        require(!token.isNullOrEmpty()) { "请先登录账号" }
+        require(!token.isNullOrEmpty()) { context.tr("请先登录账号", "Please sign in first", "請先登入帳號") }
         val baseUrl = EndpointResolver.resolveActiveEndpoint(context, forceRefresh = false)
-        require(baseUrl.isNotEmpty()) { "暂时无法连接服务器，请检查网络" }
+        require(baseUrl.isNotEmpty()) {
+            context.tr("暂时无法连接服务器，请检查网络", "Server unreachable. Check your network", "暫時無法連線伺服器，請檢查網路")
+        }
         val dh = getAnonymousDeviceHash(context)
         val conn = (URL("$baseUrl/api/sponsor/avatar?device_hash=$dh").openConnection() as HttpURLConnection).apply {
             requestMethod = "DELETE"
@@ -741,7 +828,7 @@ object SponsorManager {
         conn.disconnect()
         if (code !in 200..299) {
             val detail = runCatching { JSONObject(respText).optString("detail") }.getOrNull()
-            error(detail?.takeIf { it.isNotBlank() } ?: "重置头像失败（HTTP $code）")
+            error(detail?.takeIf { it.isNotBlank() } ?: context.tr("重置头像失败（HTTP $code）", "Failed to reset avatar (HTTP $code)", "重設頭像失敗（HTTP $code）"))
         }
         persistAccountAndLicense(context, JSONObject(respText))
     }
@@ -754,7 +841,7 @@ object SponsorManager {
         "00000000", "11111111"
     )
 
-    /** Returns a friendly Chinese error message if invalid, or null if password is strong enough. */
+    /** Returns a friendly error message if invalid, or null if password is strong enough. */
     fun validatePasswordStrength(password: String): String? {
         if (password.length < 8 || password.length > 64) return "密码长度需为 8 ~ 64 位"
         if (password.any { it.isWhitespace() }) return "密码不能包含空格"
@@ -762,6 +849,32 @@ object SponsorManager {
         val hasDigit = password.any { it in '0'..'9' }
         if (!hasLetter || !hasDigit) return "密码需同时包含至少 1 个字母和 1 个数字"
         if (password.lowercase(Locale.US) in weakPasswords) return "该密码过于常见，请换一个更安全的组合"
+        return null
+    }
+
+    fun validatePasswordStrength(context: Context, password: String): String? {
+        if (password.length < 8 || password.length > 64) {
+            return context.tr("密码长度需为 8 ~ 64 位", "Password must be 8–64 characters", "密碼長度需為 8 ~ 64 位")
+        }
+        if (password.any { it.isWhitespace() }) {
+            return context.tr("密码不能包含空格", "Password cannot contain spaces", "密碼不能包含空格")
+        }
+        val hasLetter = password.any { it in 'a'..'z' || it in 'A'..'Z' }
+        val hasDigit = password.any { it in '0'..'9' }
+        if (!hasLetter || !hasDigit) {
+            return context.tr(
+                "密码需同时包含至少 1 个字母和 1 个数字",
+                "Password must include at least 1 letter and 1 number",
+                "密碼需同時包含至少 1 個字母和 1 個數字"
+            )
+        }
+        if (password.lowercase(Locale.US) in weakPasswords) {
+            return context.tr(
+                "该密码过于常见，请换一个更安全的组合",
+                "Password is too common. Choose a stronger one",
+                "此密碼過於常見，請換一個更安全的組合"
+            )
+        }
         return null
     }
 
@@ -788,7 +901,10 @@ object SponsorManager {
             JSONObject().apply { put("email", email.trim()) },
             requireAuth = false
         )
-        resp.optString("message", "找回邮件已发送，请查收邮箱")
+        resp.optString(
+            "message",
+            context.tr("找回邮件已发送，请查收邮箱", "Recovery email sent. Check your inbox", "找回信件已寄出，請查收信箱")
+        )
     }
 
     fun resetPasswordByEmail(
@@ -837,7 +953,9 @@ object SponsorManager {
         val req = JSONObject().apply { put("code", code.trim()) }
         val resp = postJson(context, "/api/auth/email/verify-old", req, requireAuth = true)
         resp.optString("change_ticket", "").also {
-            require(it.isNotBlank()) { "原邮箱校验凭证生成失败" }
+            require(it.isNotBlank()) {
+                context.tr("原邮箱校验凭证生成失败", "Failed to verify current email", "原信箱驗證憑證產生失敗")
+            }
         }
     }
 
@@ -871,7 +989,13 @@ object SponsorManager {
                         SponsorMessageItem(
                             id = o.optLong("id", i.toLong()),
                             amountYuan = o.optDouble("amount_yuan", 1.0),
-                            senderLabel = o.optString("sender_label", "热心赞助者"),
+                            senderLabel = o.optString("sender_label", "").let { raw ->
+                                if (raw.isBlank() || raw == "热心赞助者") {
+                                    context.tr("热心赞助者", "Supporter", "熱心贊助者")
+                                } else {
+                                    raw
+                                }
+                            },
                             content = content,
                             createdAt = o.optLong("created_at", 0L)
                         )
@@ -887,7 +1011,7 @@ object SponsorManager {
     // -----------------------------------------------------------------------
     // Sponsor Config, Leaderboard, Redemption, Nickname & History
     // -----------------------------------------------------------------------
-    private fun parseLeaderboardArray(arr: JSONArray?): List<LeaderboardEntry> {
+    private fun parseLeaderboardArray(context: Context, arr: JSONArray?): List<LeaderboardEntry> {
         if (arr == null) return emptyList()
         val list = mutableListOf<LeaderboardEntry>()
         for (i in 0 until arr.length()) {
@@ -897,11 +1021,11 @@ object SponsorManager {
             list.add(
                 LeaderboardEntry(
                     rank = o.optInt("rank", i + 1),
-                    nickname = o.optString("nickname", "热心朋友").ifBlank { "热心朋友" },
+                    nickname = localizeDefaultNickname(context, o.optString("nickname", "")),
                     totalAmountYuan = o.optDouble("total_amount_yuan", fen / 100.0),
                     totalAmountFen = fen,
                     level = lvl,
-                    levelTitle = o.optString("level_title", levelTitle(lvl)),
+                    levelTitle = levelTitle(context, lvl),
                     avatarUrl = o.optString("avatar_url", "")
                 )
             )
@@ -913,17 +1037,20 @@ object SponsorManager {
         if (getServerBaseUrl(context).isEmpty()) return null
         return try {
             val json = getJson(context, "/api/sponsor/config", requireAuth = false, timeoutMs = 2500)
+            val fallbackCard = defaultPreviewCard(context)
             RemoteSponsorCard(
                 enabled = json.optBoolean("enabled", false),
                 monthlyCap = json.optInt("monthly_cap", SponsorConfig.DEFAULT_MONTHLY_CAP).coerceIn(1, 10),
                 countdownSec = json.optInt("countdown_sec", SponsorConfig.DEFAULT_COUNTDOWN_SEC).coerceIn(3, 15),
-                title = json.optString("title", "感谢使用通话录屏助手"),
-                body = json.optString("body", defaultPreviewCard().body),
-                actionText = json.optString("action_text", "点击卡片前往赞助支持"),
+                title = json.optString("title", "").ifBlank { fallbackCard.title },
+                body = json.optString("body", "").ifBlank { fallbackCard.body },
+                actionText = json.optString("action_text", "").ifBlank {
+                    context.tr("点击卡片前往赞助支持", "Tap to support", "點擊卡片前往贊助支持")
+                },
                 actionUrl = json.optString("action_url", SponsorConfig.DEFAULT_AFDIAN_URL),
                 afdianUrl = json.optString("afdian_url", SponsorConfig.DEFAULT_AFDIAN_URL),
                 totalSupporters = json.optInt("total_supporters", 0).coerceAtLeast(0),
-                topSponsors = parseLeaderboardArray(json.optJSONArray("top_sponsors"))
+                topSponsors = parseLeaderboardArray(context, json.optJSONArray("top_sponsors"))
             )
         } catch (_: Throwable) {
             null
@@ -934,17 +1061,23 @@ object SponsorManager {
         val json = getJson(context, "/api/sponsor/leaderboard?limit=$limit", requireAuth = false)
         LeaderboardResponse(
             totalSupporters = json.optInt("total_supporters", 0).coerceAtLeast(0),
-            leaderboard = parseLeaderboardArray(json.optJSONArray("leaderboard"))
+            leaderboard = parseLeaderboardArray(context, json.optJSONArray("leaderboard"))
         )
     }
 
     fun updateNickname(context: Context, rawNickname: String): Result<String> = runCatching {
         val clean = rawNickname.trim().take(20)
-        require(clean.isNotEmpty()) { "昵称不能为空" }
+        require(clean.isNotEmpty()) { context.tr("昵称不能为空", "Nickname cannot be empty", "暱稱不能為空") }
         saveLocalNickname(context, clean)
 
         if (!isLoggedIn(context)) {
-            error("已保存在本地，登录账号后自动同步至排行榜")
+            error(
+                context.tr(
+                    "已保存在本地，登录账号后自动同步至排行榜",
+                    "Saved locally. Sign in to sync with the leaderboard",
+                    "已儲存於本機，登入帳號後自動同步至排行榜"
+                )
+            )
         }
         val resp = postJson(context, "/api/sponsor/nickname", JSONObject().apply { put("nickname", clean) }, requireAuth = true)
         fetchMeAndSync(context)
@@ -953,8 +1086,20 @@ object SponsorManager {
 
     fun activateCode(context: Context, rawCode: String, nickname: String? = null): Result<SupporterStatus> = runCatching {
         val cleaned = rawCode.trim()
-        require(cleaned.length >= 6) { "请输入有效的激活码（CSR-XXXX-XXXX-XXXX）或爱发电订单号" }
-        require(isLoggedIn(context)) { "请先在「我的」页面注册或登录账号，再兑换激活码（注册即送 30 天免打扰！）" }
+        require(cleaned.length >= 6) {
+            context.tr(
+                "请输入有效的激活码（CSR-XXXX-XXXX-XXXX）或爱发电订单号",
+                "Enter a valid CSR- code or Afdian order number",
+                "請輸入有效的啟動碼（CSR-XXXX-XXXX-XXXX）或愛發電訂單號"
+            )
+        }
+        require(isLoggedIn(context)) {
+            context.tr(
+                "请先在「我的」页面注册或登录账号，再兑换激活码（注册即送 30 天免打扰！）",
+                "Please sign in or register in the Me tab first (+30 days free!)",
+                "請先在「我的」頁面註冊或登入帳號，再兌換啟動碼（註冊即送 30 天免打擾！）"
+            )
+        }
 
         val isCode = cleaned.uppercase(Locale.US).startsWith("CSR-")
         val path = if (isCode) "/api/license/activate" else "/api/sponsor/claim-by-order"
@@ -1075,7 +1220,7 @@ object SponsorManager {
             isSupporter = false,
             totalAmountFen = cached?.totalAmountFen ?: 0L,
             celebrationLevel = cached?.celebrationLevel ?: 0,
-            levelTitle = cached?.levelTitle ?: "暖心支持者",
+            levelTitle = cached?.levelTitle ?: levelTitle(context, 0),
             nickname = cached?.nickname ?: getLocalNickname(context),
             lifetimeSlotsTotal = cached?.lifetimeSlotsTotal ?: 0
         )
@@ -1116,7 +1261,7 @@ object SponsorManager {
             val totalFen = json.optLong("totalAmountFen", 0L)
             val celebLevel = json.optInt("celebrationLevel", computeCelebrationLevel(totalFen))
             val slots = json.optInt("lifetimeSlots", (totalFen / LIFETIME_THRESHOLD_FEN).toInt())
-            val nick = json.optString("nickname", getLocalNickname(context)).ifBlank { "热心朋友" }
+            val nick = localizeDefaultNickname(context, json.optString("nickname", getLocalNickname(context)))
 
             val expiresAt = json.optLong("expiresAt", 0L)
             val nowSec = System.currentTimeMillis() / 1000L
@@ -1125,16 +1270,16 @@ object SponsorManager {
                     isSupporter = false,
                     totalAmountFen = totalFen,
                     celebrationLevel = celebLevel,
-                    levelTitle = levelTitle(celebLevel),
+                    levelTitle = levelTitle(context, celebLevel),
                     nickname = nick,
                     lifetimeSlotsTotal = slots
                 )
             }
 
             val tierLabel = when (tier) {
-                "LIFETIME" -> "永久免打扰设备"
-                "YEARLY" -> "年度免打扰设备"
-                else -> "限时免打扰设备"
+                "LIFETIME" -> context.tr("永久免打扰设备", "Lifetime Ad-Free", "永久免打擾裝置")
+                "YEARLY" -> context.tr("年度免打扰设备", "Yearly Ad-Free", "年度免打擾裝置")
+                else -> context.tr("限时免打扰设备", "Timed Ad-Free", "限時免打擾裝置")
             }
             SupporterStatus(
                 isSupporter = true,
@@ -1143,7 +1288,7 @@ object SponsorManager {
                 expiresAtSec = expiresAt,
                 totalAmountFen = totalFen,
                 celebrationLevel = celebLevel,
-                levelTitle = levelTitle(celebLevel),
+                levelTitle = levelTitle(context, celebLevel),
                 nickname = nick,
                 lifetimeSlotsTotal = slots
             )

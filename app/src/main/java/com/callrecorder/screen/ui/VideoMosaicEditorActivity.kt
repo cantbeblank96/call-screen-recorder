@@ -24,6 +24,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.callrecorder.screen.i18n.tr
 import com.callrecorder.screen.mux.MediaProcessJob
 import com.callrecorder.screen.mux.MediaProcessService
 import com.callrecorder.screen.mux.MosaicRegion
@@ -100,7 +101,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
         totalDurationMs = intent.getLongExtra(EXTRA_DURATION_MS, 10_000L).coerceAtLeast(1000L)
 
         if (uriStr.isBlank()) {
-            Toast.makeText(this, "无效的视频路径", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("无效的视频路径", "Invalid video path", "無效的影片路徑"), Toast.LENGTH_SHORT).show()
             finish()
             return
         }
@@ -128,7 +129,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
         }
         SystemBarInsets.apply(topBar)
         val btnBack = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "返回"
+            text = tr("返回", "Back", "返回")
             textSize = 12f
             setTextColor(Color.WHITE)
             minWidth = 0
@@ -140,7 +141,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
             setOnClickListener { finish() }
         }
         val tvTitle = TextView(this).apply {
-            text = "🔲 区域打码"
+            text = tr("🔲 区域打码", "🔲 Blur Region", "🔲 區域打碼")
             setTextColor(Color.WHITE)
             textSize = 15.5f
             paint.isFakeBoldText = true
@@ -150,7 +151,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
             }
         }
         val btnUndo = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "撤销"
+            text = tr("撤销", "Undo", "復原")
             textSize = 12f
             setTextColor(Color.WHITE)
             minWidth = 0
@@ -162,7 +163,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
             setOnClickListener { overlayView.undoLast() }
         }
         val btnClear = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "清空"
+            text = tr("清空", "Clear", "清空")
             textSize = 12f
             setTextColor(Color.parseColor("#FCA5A5"))
             minWidth = 0
@@ -182,7 +183,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
         root.addView(topBar)
 
         tvRegionCount = TextView(this).apply {
-            text = "在画面上拖框添加打码区"
+            text = tr("在画面上拖框添加打码区", "Drag on video to add blur regions", "在畫面上拖曳框選打碼區域")
             setTextColor(Color.parseColor("#CBD5E1"))
             setBackgroundColor(Color.parseColor("#1A1D24"))
             textSize = 11.5f
@@ -202,9 +203,9 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
         }
         overlayView = MosaicOverlayView(this) { count ->
             tvRegionCount.text = if (count == 0) {
-                "在画面上拖框添加打码区"
+                tr("在画面上拖框添加打码区", "Drag on video to add blur regions", "在畫面上拖曳框選打碼區域")
             } else {
-                "已选 $count 处 · 点方框可移除"
+                tr("已选 $count 处 · 点方框可移除", "$count region(s) · Tap box to remove", "已選 $count 處 · 點擊方框可移除")
             }
         }.apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -225,7 +226,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
 
         // Frame scrubber
         tvPreviewTime = TextView(this).apply {
-            text = "预览：00:00"
+            text = tr("预览：00:00", "Preview: 00:00", "預覽：00:00")
             setTextColor(Color.parseColor("#E2E8F0"))
             textSize = 12f
         }
@@ -245,7 +246,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
             setPadding(0, dp(4), 0, dp(4))
         }
         val tvStyle = TextView(this).apply {
-            text = "样式："
+            text = tr("样式：", "Style:", "樣式：")
             setTextColor(Color.parseColor("#E2E8F0"))
             textSize = 13f
         }
@@ -258,14 +259,14 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
         }
         val btnPixel = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             id = View.generateViewId()
-            text = "马赛克"
+            text = tr("马赛克", "Mosaic", "馬賽克")
             layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
             insetTop = 0
             insetBottom = 0
         }
         val btnSolid = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             id = View.generateViewId()
-            text = "纯黑遮挡"
+            text = tr("纯黑遮挡", "Solid Mask", "純黑遮擋")
             layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
             insetTop = 0
             insetBottom = 0
@@ -296,7 +297,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val tvDensity = TextView(this).apply {
-            text = "细腻度："
+            text = tr("细腻度：", "Grid Size:", "細膩度：")
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = 12f
         }
@@ -313,7 +314,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
 
         // Time range toggle
         cbFullDuration = CheckBox(this).apply {
-            text = "全程生效"
+            text = tr("全程生效", "Apply to entire video", "全程生效")
             setTextColor(Color.parseColor("#E2E8F0"))
             textSize = 12.5f
             isChecked = true
@@ -323,7 +324,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         tvMosaicRange = TextView(this).apply {
-            text = "打码生效区间：00:00 → 00:10"
+            text = tr("打码生效区间：00:00 → 00:10", "Active range: 00:00 → 00:10", "打碼生效區間：00:00 → 00:10")
             setTextColor(Color.parseColor("#93C5FD"))
             textSize = 12f
         }
@@ -342,13 +343,13 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
 
         // Compact + delete original checkboxes
         cbCompactOutput = CheckBox(this).apply {
-            text = "同时压缩为 720P"
+            text = tr("同时压缩为 720P", "Also compress to 720P", "同時壓縮為 720P")
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = 12.5f
             isChecked = false
         }
         cbDeleteOriginal = CheckBox(this).apply {
-            text = "完成后删除原视频"
+            text = tr("完成后删除原视频", "Delete original after processing", "完成後刪除原影片")
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = 12.5f
             isChecked = false
@@ -358,7 +359,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
 
         // Submit button
         val btnApply = MaterialButton(this).apply {
-            text = "开始打码"
+            text = tr("开始打码", "Apply Blur", "開始打碼")
             textSize = 14.5f
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
                 topMargin = dp(8)
@@ -428,7 +429,11 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
                 rangeSliderMosaic.valueFrom = 0f
                 rangeSliderMosaic.valueTo = maxSec
                 rangeSliderMosaic.values = listOf(0f, maxSec)
-                tvMosaicRange.text = "打码生效区间：00:00 → ${fmtMs(totalDurationMs)}"
+                tvMosaicRange.text = tr(
+                    "打码生效区间：00:00 → ${fmtMs(totalDurationMs)}",
+                    "Active range: 00:00 → ${fmtMs(totalDurationMs)}",
+                    "打碼生效區間：00:00 → ${fmtMs(totalDurationMs)}"
+                )
 
                 if (res.second != null) {
                     applyPreviewBitmap(res.second!!)
@@ -436,13 +441,15 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
 
                 sliderScrub.addOnChangeListener { _, value, fromUser ->
                     val ms = (value * 1000L).toLong()
-                    tvPreviewTime.text = "预览：${fmtMs(ms)}"
+                    tvPreviewTime.text = tr("预览：${fmtMs(ms)}", "Preview: ${fmtMs(ms)}", "預覽：${fmtMs(ms)}")
                     if (fromUser) loadPreviewFrame(ms)
                 }
                 rangeSliderMosaic.addOnChangeListener { slider, _, _ ->
                     val v = slider.values
                     if (v.size >= 2) {
-                        tvMosaicRange.text = "打码生效区间：${fmtMs((v[0] * 1000L).toLong())} → ${fmtMs((v[1] * 1000L).toLong())}"
+                        val s = fmtMs((v[0] * 1000L).toLong())
+                        val e = fmtMs((v[1] * 1000L).toLong())
+                        tvMosaicRange.text = tr("打码生效区间：$s → $e", "Active range: $s → $e", "打碼生效區間：$s → $e")
                     }
                 }
             }
@@ -478,7 +485,11 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
     private fun submitMosaicJob() {
         val regions = overlayView.getNormalizedRegions()
         if (regions.isEmpty()) {
-            Toast.makeText(this, "请先在上方视频画面上拖框选择至少一个打码区域", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                tr("请先在上方视频画面上拖框选择至少一个打码区域", "Drag on the preview to select at least one blur region", "請先在上方影片畫面上拖曳框選至少一個打碼區域"),
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
         val startMs: Long
@@ -512,7 +523,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
                 )
             )
         )
-        Toast.makeText(this, "已开始后台打码", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, tr("已开始后台打码", "Blurring in background", "已開始背景打碼"), Toast.LENGTH_SHORT).show()
         finish()
     }
 
@@ -638,7 +649,15 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
                         val moved = abs(r.width()) > 22f && abs(r.height()) > 22f
                         if (moved) {
                             if (regions.size >= VideoTranscoder.MAX_MOSAIC_REGIONS) {
-                                Toast.makeText(context, "最多支持添加 ${VideoTranscoder.MAX_MOSAIC_REGIONS} 处打码区域", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    context.tr(
+                                        "最多支持添加 ${VideoTranscoder.MAX_MOSAIC_REGIONS} 处打码区域",
+                                        "Up to ${VideoTranscoder.MAX_MOSAIC_REGIONS} regions allowed",
+                                        "最多支援新增 ${VideoTranscoder.MAX_MOSAIC_REGIONS} 處打碼區域"
+                                    ),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             } else {
                                 val norm = MosaicRegion(
                                     left = ((r.left - contentRect.left) / contentRect.width()).coerceIn(0f, 1f),
@@ -657,7 +676,7 @@ class VideoMosaicEditorActivity : AppCompatActivity() {
                             if (hitIdx >= 0) {
                                 regions.removeAt(hitIdx)
                                 onCountChanged(regions.size)
-                                Toast.makeText(context, "已移除选中的打码区域", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.tr("已移除选中的打码区域", "Region removed", "已移除選取的打碼區域"), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaRecorder
 import android.os.Environment
 import android.os.StatFs
+import com.callrecorder.screen.i18n.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -21,7 +22,12 @@ enum class AutoCallScope {
 
 enum class VideoQuality(val label: String, val maxShortEdge: Int, val bitrate: Int) {
     HD_720P("720P 高清（推荐 · 省空间）", 720, 4_500_000),
-    FHD_1080P("1080P 超清（画质细腻）", 1080, 8_000_000)
+    FHD_1080P("1080P 超清（画质细腻）", 1080, 8_000_000);
+
+    fun displayLabel(context: Context): String = when (this) {
+        HD_720P -> context.tr("720P 高清（推荐 · 省空间）", "720P HD (Recommended · Compact)", "720P 高畫質（推薦 · 省空間）")
+        FHD_1080P -> context.tr("1080P 超清（画质细腻）", "1080P Full HD (Sharp)", "1080P 超高畫質（畫質細膩）")
+    }
 }
 
 object AppSettings {

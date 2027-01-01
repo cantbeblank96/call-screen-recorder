@@ -11,6 +11,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.callrecorder.screen.i18n.tr
 
 /**
  * Floating confirmation modal shown right after an uncommitted Replay Buffer call ends,
@@ -43,7 +44,7 @@ class ReplayConfirmOverlay(
         }
 
         val title = TextView(context).apply {
-            text = "通话已结束，是否保存回溯录屏？"
+            text = context.tr("通话已结束，是否保存回溯录屏？", "Call Ended — Save Replay Recording?", "通話已結束，是否儲存回溯錄影？")
             setTextColor(Color.WHITE)
             textSize = 15f
             paint.isFakeBoldText = true
@@ -51,7 +52,11 @@ class ReplayConfirmOverlay(
 
         val timeStr = String.format("%02d:%02d", durationSec / 60, durationSec % 60)
         val desc = TextView(context).apply {
-            text = "本次通话未点击锁定保存，但已为你保留最近回溯缓存（约 $timeStr，共 $segmentCount 段）。\n点击「保存」将合并写入录像库，点击「丢弃」则立即清理不占空间。"
+            text = context.tr(
+                "本次通话未点击锁定保存，但已为你保留最近回溯缓存（约 $timeStr，共 $segmentCount 段）。\n点击「保存」将合并写入录像库，点击「丢弃」则立即清理不占空间。",
+                "You didn't lock save during the call, but the recent replay buffer (~$timeStr, $segmentCount segments) is still available.\nTap Save to merge into your Library, or Discard to delete it immediately.",
+                "本次通話未點擊鎖定儲存，但已為您保留最近回溯快取（約 $timeStr，共 $segmentCount 段）。\n點擊「儲存」將合併寫入錄影庫，點擊「捨棄」則立即清理不佔空間。"
+            )
             setTextColor(Color.argb(215, 230, 235, 245))
             textSize = 12.5f
             layoutParams = LinearLayout.LayoutParams(
@@ -74,7 +79,7 @@ class ReplayConfirmOverlay(
         }
 
         val btnDiscard = TextView(context).apply {
-            text = "确认丢弃"
+            text = context.tr("确认丢弃", "Discard", "確認捨棄")
             setTextColor(Color.argb(230, 220, 220, 225))
             textSize = 13f
             gravity = Gravity.CENTER
@@ -96,7 +101,7 @@ class ReplayConfirmOverlay(
         }
 
         val btnSave = TextView(context).apply {
-            text = "保存至录像库"
+            text = context.tr("保存至录像库", "Save to Library", "儲存至錄影庫")
             setTextColor(Color.WHITE)
             textSize = 13f
             gravity = Gravity.CENTER

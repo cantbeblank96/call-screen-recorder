@@ -16,6 +16,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.callrecorder.screen.R
 import com.callrecorder.screen.databinding.ActivitySponsorBinding
+import com.callrecorder.screen.i18n.tr
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -67,16 +68,16 @@ class SponsorActivity : AppCompatActivity() {
         binding.btnSponsorBack.setOnClickListener { finish() }
 
         binding.cardTierCandy.setOnClickListener {
-            openSponsorCheckout("请吃颗糖 ¥1", "https://afdian.com/item/e6e97a0afdff11f1a740525400c8052f")
+            openSponsorCheckout(tr("请吃颗糖 ¥1", "Candy ¥1", "請吃顆糖 ¥1"), "https://afdian.com/item/e6e97a0afdff11f1a740525400c8052f")
         }
         binding.cardTierBread.setOnClickListener {
-            openSponsorCheckout("请吃面包 ¥3", "https://afdian.com/item/1a448b74fe0011f1947f52540083324c")
+            openSponsorCheckout(tr("请吃面包 ¥3", "Bread ¥3", "請吃麵包 ¥3"), "https://afdian.com/item/1a448b74fe0011f1947f52540083324c")
         }
         binding.cardTierCoffee.setOnClickListener {
-            openSponsorCheckout("请喝咖啡 ¥10", "https://afdian.com/item/48e84eb6fe0011f193e3525400c8052f")
+            openSponsorCheckout(tr("请喝咖啡 ¥10", "Coffee ¥10", "請喝咖啡 ¥10"), "https://afdian.com/item/48e84eb6fe0011f193e3525400c8052f")
         }
         binding.cardTierRedPacket.setOnClickListener {
-            openSponsorCheckout("发个红包", SponsorManager.getEffectiveAfdianUrl(this))
+            openSponsorCheckout(tr("发个红包", "Red Packet", "發個紅包"), SponsorManager.getEffectiveAfdianUrl(this))
         }
 
         binding.btnActivateSponsorCode.setOnClickListener { showActivateCodeDialog() }
@@ -85,11 +86,11 @@ class SponsorActivity : AppCompatActivity() {
         binding.btnPreviewCelebration.setOnClickListener { showPreviewCelebrationPicker() }
         binding.btnToggleDanmaku.setOnClickListener {
             val paused = binding.sponsorDanmakuView.togglePaused()
-            binding.btnToggleDanmaku.text = if (paused) "继续" else "暂停"
+            binding.btnToggleDanmaku.text = if (paused) tr("继续", "Resume", "繼續") else tr("暂停", "Pause", "暫停")
         }
         binding.sponsorDanmakuView.setOnClickListener {
             val paused = binding.sponsorDanmakuView.togglePaused()
-            binding.btnToggleDanmaku.text = if (paused) "继续" else "暂停"
+            binding.btnToggleDanmaku.text = if (paused) tr("继续", "Resume", "繼續") else tr("暂停", "Pause", "暫停")
         }
     }
 
@@ -116,8 +117,12 @@ class SponsorActivity : AppCompatActivity() {
 
         if (totalFen >= SponsorManager.LIFETIME_THRESHOLD_FEN) {
             val lifetimeSlots = (totalFen / SponsorManager.LIFETIME_THRESHOLD_FEN).toInt()
-            binding.tvHonorSubtitle.text =
-                "🎉 ${status.levelTitle} · 永久名额 $lifetimeSlots 台 · ${status.nickname}"
+            val curTitle = SponsorManager.levelTitle(this, status.celebrationLevel)
+            binding.tvHonorSubtitle.text = tr(
+                "🎉 $curTitle · 永久名额 $lifetimeSlots 台 · ${status.nickname}",
+                "🎉 $curTitle · $lifetimeSlots lifetime slots · ${status.nickname}",
+                "🎉 $curTitle · 永久名額 $lifetimeSlots 台 · ${status.nickname}"
+            )
             val currentFloor = if (status.celebrationLevel <= 1) {
                 SponsorManager.LIFETIME_THRESHOLD_FEN
             } else {
@@ -128,20 +133,34 @@ class SponsorActivity : AppCompatActivity() {
             binding.progressCumulative.max = 1000
             binding.progressCumulative.progress = prog
             val remainFen = (nextFen - totalFen).coerceAtLeast(0L)
-            val nextLevelTitle = SponsorManager.levelTitle(status.celebrationLevel + 1)
-            binding.tvMilestoneHint.text =
-                "再累计 ${SponsorManager.formatYuan(remainFen)} 解锁「$nextLevelTitle」"
+            val nextLevelTitle = SponsorManager.levelTitle(this, status.celebrationLevel + 1)
+            binding.tvMilestoneHint.text = tr(
+                "再累计 ${SponsorManager.formatYuan(remainFen)} 解锁「$nextLevelTitle」",
+                "${SponsorManager.formatYuan(remainFen)} more to unlock \"$nextLevelTitle\"",
+                "再累計 ${SponsorManager.formatYuan(remainFen)} 解鎖「$nextLevelTitle」"
+            )
         } else {
             val remainFen = (SponsorManager.LIFETIME_THRESHOLD_FEN - totalFen).coerceAtLeast(0L)
             binding.tvHonorSubtitle.text = if (status.isSupporter) {
-                "❤️ 感谢支持 · ${status.tierLabel} · ${status.nickname}"
+                tr(
+                    "❤️ 感谢支持 · ${status.tierLabel} · ${status.nickname}",
+                    "❤️ Thank you · ${status.tierLabel} · ${status.nickname}",
+                    "❤️ 感謝支持 · ${status.tierLabel} · ${status.nickname}"
+                )
             } else {
-                "核心功能免费开源，累计满 ¥10 解锁永久免打扰"
+                tr(
+                    "核心功能免费开源，累计满 ¥10 解锁永久免打扰",
+                    "Free & open-source · Reach ¥10 for lifetime ad-free",
+                    "核心功能免費開源，累計滿 ¥10 解鎖永久免打擾"
+                )
             }
             binding.progressCumulative.max = SponsorManager.LIFETIME_THRESHOLD_FEN.toInt()
             binding.progressCumulative.progress = totalFen.toInt().coerceIn(0, SponsorManager.LIFETIME_THRESHOLD_FEN.toInt())
-            binding.tvMilestoneHint.text =
-                "距离永久免打扰还差 ${SponsorManager.formatYuan(remainFen)}"
+            binding.tvMilestoneHint.text = tr(
+                "距离永久免打扰还差 ${SponsorManager.formatYuan(remainFen)}",
+                "${SponsorManager.formatYuan(remainFen)} away from lifetime ad-free",
+                "距離永久免打擾還差 ${SponsorManager.formatYuan(remainFen)}"
+            )
         }
 
         renderBadgeWall(totalFen)
@@ -202,17 +221,26 @@ class SponsorActivity : AppCompatActivity() {
                     isClickable = true
                     isFocusable = true
                     setOnClickListener {
+                        val badgeTitle = localizedBadgeTitle(badge.level)
                         if (unlocked) {
                             triggerCelebration(
                                 level = badge.level,
                                 totalFen = totalFen,
-                                title = "${badge.emoji} ${badge.title}勋章"
+                                title = tr(
+                                    "${badge.emoji} ${badgeTitle}勋章",
+                                    "${badge.emoji} $badgeTitle Badge",
+                                    "${badge.emoji} ${badgeTitle}勳章"
+                                )
                             )
                         } else {
                             val remain = (badge.requiredFen - totalFen).coerceAtLeast(0L)
                             Toast.makeText(
                                 this@SponsorActivity,
-                                "累计满 ${SponsorManager.formatYuan(badge.requiredFen)} 即可点亮「${badge.title}」勋章（还差 ${SponsorManager.formatYuan(remain)}）；右上角“预览特效”可抢先体验~",
+                                tr(
+                                    "累计满 ${SponsorManager.formatYuan(badge.requiredFen)} 即可点亮「$badgeTitle」勋章（还差 ${SponsorManager.formatYuan(remain)}）；右上角“预览特效”可抢先体验~",
+                                    "Reach ${SponsorManager.formatYuan(badge.requiredFen)} to unlock \"$badgeTitle\" (${SponsorManager.formatYuan(remain)} left). Tap Preview FX to try it!",
+                                    "累計滿 ${SponsorManager.formatYuan(badge.requiredFen)} 即可點亮「$badgeTitle」勳章（還差 ${SponsorManager.formatYuan(remain)}）；右上角「特效預覽」可搶先體驗~"
+                                ),
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -256,39 +284,87 @@ class SponsorActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val records = SponsorManager.fetchSponsorHistory(applicationContext)
             withContext(Dispatchers.Main) {
-                val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+                val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                val levelTitle = SponsorManager.levelTitle(this@SponsorActivity, status.celebrationLevel)
+                val unlocked = SponsorManager.MILESTONE_BADGES.count { status.totalAmountFen >= it.requiredFen }
                 val msg = buildString {
-                    append("当前累计赞助：${SponsorManager.formatYuan(status.totalAmountFen)}\n")
-                    append("荣誉称号：${status.levelTitle}（Lv.${status.celebrationLevel}）\n")
-                    append("已点亮勋章：${SponsorManager.MILESTONE_BADGES.count { status.totalAmountFen >= it.requiredFen }} / ${SponsorManager.MILESTONE_BADGES.size} 枚\n\n")
+                    append(
+                        tr(
+                            "当前累计赞助：${SponsorManager.formatYuan(status.totalAmountFen)}\n",
+                            "Total Sponsored: ${SponsorManager.formatYuan(status.totalAmountFen)}\n",
+                            "目前累計贊助：${SponsorManager.formatYuan(status.totalAmountFen)}\n"
+                        )
+                    )
+                    append(
+                        tr(
+                            "荣誉称号：$levelTitle（Lv.${status.celebrationLevel}）\n",
+                            "Rank: $levelTitle (Lv.${status.celebrationLevel})\n",
+                            "榮譽稱號：$levelTitle（Lv.${status.celebrationLevel}）\n"
+                        )
+                    )
+                    append(
+                        tr(
+                            "已点亮勋章：$unlocked / ${SponsorManager.MILESTONE_BADGES.size} 枚\n\n",
+                            "Badges Unlocked: $unlocked / ${SponsorManager.MILESTONE_BADGES.size}\n\n",
+                            "已點亮勳章：$unlocked / ${SponsorManager.MILESTONE_BADGES.size} 枚\n\n"
+                        )
+                    )
                     if (records.isEmpty()) {
-                        append("暂无赞助记录。\n\n本软件所有功能完全免费且开源，赞助纯属自愿；每笔通过激活码录入的赞助都会按时间记录在这里，并自动累计升级。")
+                        append(
+                            tr(
+                                "暂无赞助记录。\n\n本软件所有功能完全免费且开源，赞助纯属自愿；每笔通过激活码录入的赞助都会按时间记录在这里，并自动累计升级。",
+                                "No records yet.\n\nAll features are free and open-source. Every redeemed code or order is tracked here.",
+                                "尚無贊助紀錄。\n\n本軟體所有功能完全免費且開源，贊助純屬自願；每筆透過啟動碼兌換的贊助都會按時間記錄在這裡，並自動累計升級。"
+                            )
+                        )
                     } else {
-                        append("过往赞助明细（共 ${records.size} 笔）：\n")
+                        append(
+                            tr(
+                                "过往赞助明细（共 ${records.size} 笔）：\n",
+                                "History (${records.size}):\n",
+                                "過往贊助明細（共 ${records.size} 筆）：\n"
+                            )
+                        )
                         records.forEachIndexed { idx, rec ->
-                            val dateStr = if (rec.timestampSec > 0L) fmt.format(Date(rec.timestampSec * 1000L)) else "时间未知"
+                            val dateStr = if (rec.timestampSec > 0L) {
+                                fmt.format(Date(rec.timestampSec * 1000L))
+                            } else {
+                                tr("时间未知", "Unknown date", "時間未知")
+                            }
                             val tierName = when (rec.tier.uppercase(Locale.US)) {
-                                "CANDY", "QUARTERLY" -> "🍬 吃颗糖"
-                                "BREAD", "YEARLY" -> "🍞 吃个面包"
-                                "COFFEE", "LIFETIME" -> "☕ 喝杯咖啡"
-                                "REDPACKET" -> "🧧 发个红包"
-                                else -> "❤️ 赞助"
+                                "CANDY", "QUARTERLY" -> tr("🍬 吃颗糖", "🍬 Candy", "🍬 吃顆糖")
+                                "BREAD", "YEARLY" -> tr("🍞 吃个面包", "🍞 Bread", "🍞 吃個麵包")
+                                "COFFEE", "LIFETIME" -> tr("☕ 喝杯咖啡", "☕ Coffee", "☕ 喝杯咖啡")
+                                "REDPACKET" -> tr("🧧 发个红包", "🧧 Red Packet", "🧧 發個紅包")
+                                else -> tr("❤️ 赞助", "❤️ Support", "❤️ 贊助")
                             }
                             append("\n${idx + 1}. $dateStr  $tierName  +${SponsorManager.formatYuan(rec.amountFen)}")
                             if (rec.cumulativeAfterFen > 0L) {
-                                append("（累计 ${SponsorManager.formatYuan(rec.cumulativeAfterFen)}）")
+                                append(
+                                    tr(
+                                        "（累计 ${SponsorManager.formatYuan(rec.cumulativeAfterFen)}）",
+                                        " (Total ${SponsorManager.formatYuan(rec.cumulativeAfterFen)})",
+                                        "（累計 ${SponsorManager.formatYuan(rec.cumulativeAfterFen)}）"
+                                    )
+                                )
                             }
                             if (rec.maskedCode.isNotEmpty()) {
-                                append("\n    激活码：${rec.maskedCode}")
+                                append(
+                                    tr(
+                                        "\n    激活码：${rec.maskedCode}",
+                                        "\n    Code: ${rec.maskedCode}",
+                                        "\n    啟動碼：${rec.maskedCode}"
+                                    )
+                                )
                             }
                         }
                     }
                 }
 
                 MaterialAlertDialogBuilder(this@SponsorActivity)
-                    .setTitle("📜 我的赞助记录")
+                    .setTitle(tr("📜 我的赞助记录", "📜 Sponsor History", "📜 我的贊助紀錄"))
                     .setMessage(msg)
-                    .setPositiveButton("我知道了", null)
+                    .setPositiveButton(getString(R.string.common_ok), null)
                     .show()
             }
         }
@@ -297,23 +373,33 @@ class SponsorActivity : AppCompatActivity() {
     private fun openSponsorCheckout(tierLabel: String, targetUrl: String) {
         Toast.makeText(
             this,
-            "前往爱发电：$tierLabel，付款后返回粘贴激活码或订单号即可解锁",
+            tr(
+                "前往爱发电：$tierLabel，付款后返回粘贴激活码或订单号即可解锁",
+                "Opening Afdian ($tierLabel). Paste your code or order no. here after checkout.",
+                "前往愛發電：$tierLabel，付款後返回貼上啟動碼或訂單號即可解鎖"
+            ),
             Toast.LENGTH_LONG
         ).show()
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
         } catch (_: Throwable) {
-            Toast.makeText(this, "未找到可用的浏览器", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("未找到可用的浏览器", "No browser app found", "找不到可用的瀏覽器"), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun showActivateCodeDialog() {
         if (!SponsorManager.isLoggedIn(this)) {
             MaterialAlertDialogBuilder(this)
-                .setTitle("请先登录")
-                .setMessage("登录后可绑定累计金额与永久设备名额，新注册立送 30 天免打扰。")
-                .setPositiveButton("去登录") { _, _ -> finish() }
-                .setNegativeButton("取消", null)
+                .setTitle(tr("请先登录", "Sign In Required", "請先登入"))
+                .setMessage(
+                    tr(
+                        "登录后可绑定累计金额与永久设备名额，新注册立送 30 天免打扰。",
+                        "Sign in to link your total and lifetime device slots. New accounts get 30 days ad-free.",
+                        "登入後可綁定累計金額與永久裝置名額，新註冊立送 30 天免打擾。"
+                    )
+                )
+                .setPositiveButton(tr("去登录", "Sign In", "去登入")) { _, _ -> finish() }
+                .setNegativeButton(getString(R.string.common_cancel), null)
                 .show()
             return
         }
@@ -323,20 +409,27 @@ class SponsorActivity : AppCompatActivity() {
             setPadding(pad, pad / 2, pad, 0)
         }
         val etCode = EditText(this).apply {
-            hint = "CSR- 激活码或爱发电订单号"
+            hint = tr("CSR- 激活码或爱发电订单号", "CSR- code or Afdian order no.", "CSR- 啟動碼或愛發電訂單號")
         }
         val etNick = EditText(this).apply {
-            hint = "排行榜昵称 · 选填"
-            setText(SponsorManager.getLocalNickname(this@SponsorActivity).takeIf { it != "热心朋友" } ?: "")
+            hint = tr("排行榜昵称 · 选填", "Leaderboard nickname (optional)", "排行榜暱稱 · 選填")
+            val curNick = SponsorManager.getLocalNickname(this@SponsorActivity)
+            setText(curNick.takeIf { it != "热心朋友" && it != "熱心朋友" && it != "Kind Friend" } ?: "")
         }
         layout.addView(etCode)
         layout.addView(etNick)
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("兑换激活码 / 订单号")
-            .setMessage("粘贴爱发电私信中的 CSR- 激活码，或直接粘贴爱发电订单号。")
+            .setTitle(tr("兑换激活码 / 订单号", "Redeem Code / Order No.", "兌換啟動碼 / 訂單號"))
+            .setMessage(
+                tr(
+                    "粘贴爱发电私信中的 CSR- 激活码，或直接粘贴爱发电订单号。",
+                    "Paste your CSR- code from Afdian messages or your Afdian order number.",
+                    "貼上愛發電私訊中的 CSR- 啟動碼，或直接貼上愛發電訂單號。"
+                )
+            )
             .setView(layout)
-            .setPositiveButton("兑换") { _, _ ->
+            .setPositiveButton(tr("兑换", "Redeem", "兌換")) { _, _ ->
                 val code = etCode.text.toString().trim()
                 val nick = etNick.text.toString().trim().ifEmpty { null }
                 if (code.isEmpty()) return@setPositiveButton
@@ -347,82 +440,126 @@ class SponsorActivity : AppCompatActivity() {
                         res.onSuccess { status ->
                             refreshStatusUi()
                             loadLeaderboard()
+                            val levelName = SponsorManager.levelTitle(this@SponsorActivity, status.celebrationLevel)
                             triggerCelebration(
                                 level = status.celebrationLevel,
                                 totalFen = status.totalAmountFen,
-                                title = "🎉 感谢支持！${status.levelTitle}"
+                                title = tr("🎉 感谢支持！$levelName", "🎉 Thank You! $levelName", "🎉 感謝支持！$levelName")
                             )
                         }.onFailure { err ->
-                            Toast.makeText(this@SponsorActivity, err.message ?: "激活失败", Toast.LENGTH_LONG).show()
+                            Toast.makeText(
+                                this@SponsorActivity,
+                                err.message ?: tr("激活失败", "Redemption failed", "啟用失敗"),
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
     }
 
     private fun showEditNicknameDialog() {
         val input = EditText(this).apply {
-            hint = "输入你想在排行榜显示的昵称"
+            hint = tr("输入你想在排行榜显示的昵称", "Enter leaderboard nickname", "輸入你想在排行榜顯示的暱稱")
             setText(SponsorManager.getLocalNickname(this@SponsorActivity))
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle("设置排行榜展示昵称")
-            .setMessage("赞助排行榜默认匿名显示为“热心朋友”，你也可以自定义昵称展示给其他用户：")
+            .setTitle(tr("设置排行榜展示昵称", "Leaderboard Nickname", "設定排行榜顯示暱稱"))
+            .setMessage(
+                tr(
+                    "赞助排行榜默认匿名显示为“热心朋友”，你也可以自定义昵称展示给其他用户：",
+                    "Shown as \"Kind Friend\" by default. Set a custom display name:",
+                    "贊助排行榜預設匿名顯示為「熱心朋友」，你也可以自訂暱稱顯示給其他使用者："
+                )
+            )
             .setView(input)
-            .setPositiveButton("保存") { _, _ ->
+            .setPositiveButton(getString(R.string.common_save)) { _, _ ->
                 val nick = input.text.toString().trim()
                 if (nick.isEmpty()) return@setPositiveButton
                 lifecycleScope.launch(Dispatchers.IO) {
                     val res = SponsorManager.updateNickname(applicationContext, nick)
                     withContext(Dispatchers.Main) {
                         res.onSuccess { saved ->
-                            Toast.makeText(this@SponsorActivity, "昵称已更新为：$saved", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                this@SponsorActivity,
+                                tr("昵称已更新为：$saved", "Nickname updated: $saved", "暱稱已更新為：$saved"),
+                                Toast.LENGTH_SHORT
+                            ).show()
                             refreshStatusUi()
                             loadLeaderboard()
                         }.onFailure { err ->
-                            Toast.makeText(this@SponsorActivity, err.message ?: "更新失败", Toast.LENGTH_LONG).show()
+                            Toast.makeText(
+                                this@SponsorActivity,
+                                err.message ?: tr("更新失败", "Update failed", "更新失敗"),
+                                Toast.LENGTH_LONG
+                            ).show()
                             refreshStatusUi()
                         }
                     }
                 }
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
     }
 
     private fun showPreviewCelebrationPicker() {
         val tiers = arrayOf(
-            "Lv.0 🍬 甜蜜初遇 · 糖果派对",
-            "Lv.1 ☕ 永恒咖啡 · 金色旭日",
-            "Lv.2 🎇 璀璨星光 · 极光烟花",
-            "Lv.3 ☄️ 炽焰流星 · 流星风暴",
-            "Lv.4 👑 皇冠超新星 · 银河星环",
-            "Lv.5 🌌 宇宙传奇 · 曲速星门"
+            tr("Lv.0 🍬 甜蜜初遇 · 糖果派对", "Lv.0 🍬 Sweet Start · Candy Party", "Lv.0 🍬 甜蜜初遇 · 糖果派對"),
+            tr("Lv.1 ☕ 永恒咖啡 · 金色旭日", "Lv.1 ☕ Eternal Coffee · Golden Sunburst", "Lv.1 ☕ 永恆咖啡 · 金色旭日"),
+            tr("Lv.2 🎇 璀璨星光 · 极光烟花", "Lv.2 🎇 Starlight · Aurora Fireworks", "Lv.2 🎇 璀璨星光 · 極光煙火"),
+            tr("Lv.3 ☄️ 炽焰流星 · 流星风暴", "Lv.3 ☄️ Blazing Meteor · Meteor Storm", "Lv.3 ☄️ 熾焰流星 · 流星風暴"),
+            tr("Lv.4 👑 皇冠超新星 · 银河星环", "Lv.4 👑 Crown Nova · Galaxy Rings", "Lv.4 👑 皇冠超新星 · 銀河星環"),
+            tr("Lv.5 🌌 宇宙传奇 · 曲速星门", "Lv.5 🌌 Cosmic Legend · Warp Gate", "Lv.5 🌌 宇宙傳奇 · 曲速星門")
         )
         val previewAmounts = longArrayOf(300L, 1000L, 2000L, 4000L, 8000L, 16000L)
         MaterialAlertDialogBuilder(this)
-            .setTitle("特效预览")
+            .setTitle(tr("特效预览", "Preview FX", "特效預覽"))
             .setItems(tiers) { _, which ->
                 triggerCelebration(
                     level = which,
                     totalFen = previewAmounts[which],
-                    title = "✨ ${SponsorManager.levelTitle(which)}"
+                    title = "✨ ${SponsorManager.levelTitle(this, which)}"
                 )
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
     }
 
     private fun triggerCelebration(level: Int, totalFen: Long, title: String) {
+        val amount = SponsorManager.formatYuan(totalFen)
         val subtitle = when {
-            level >= 5 -> "累计赞助 ${SponsorManager.formatYuan(totalFen)} · 曲速星门已开启！\n您已成为开源殿堂的宇宙传奇大佬，致以最高敬意！"
-            level == 4 -> "累计赞助 ${SponsorManager.formatYuan(totalFen)} · 皇冠银河超新星降临！\n万分感谢大佬对开源项目的鼎力支持！"
-            level == 3 -> "累计赞助 ${SponsorManager.formatYuan(totalFen)} · 雷电炽焰流星风暴为你绽放！\n已永久免打扰，祝你每天好心情！"
-            level == 2 -> "累计赞助 ${SponsorManager.formatYuan(totalFen)} · 极光与霓虹烟花已点亮夜空！\n感谢你让这个开源工具走得更远！"
-            level == 1 -> "累计赞助 ${SponsorManager.formatYuan(totalFen)} · 永久免打扰已解锁！\n这杯黄金咖啡太香了，写代码更有动力啦！"
-            else -> "累计赞助 ${SponsorManager.formatYuan(totalFen)} · 甜蜜糖果派对开启！\n累计满 ¥10 即可自动升级永久免打扰哦~"
+            level >= 5 -> tr(
+                "累计赞助 $amount · 曲速星门已开启！\n您已成为开源殿堂的宇宙传奇大佬，致以最高敬意！",
+                "Total $amount · Warp Gate Opened!\nCosmic Legend of Open Source — highest salute!",
+                "累計贊助 $amount · 曲速星門已開啟！\n您已成為開源殿堂的宇宙傳奇大佬，致以最高敬意！"
+            )
+            level == 4 -> tr(
+                "累计赞助 $amount · 皇冠银河超新星降临！\n万分感谢大佬对开源项目的鼎力支持！",
+                "Total $amount · Crown Nova Arrived!\nHuge thanks for championing open source!",
+                "累計贊助 $amount · 皇冠銀河超新星降臨！\n萬分感謝大佬對開源專案的鼎力支持！"
+            )
+            level == 3 -> tr(
+                "累计赞助 $amount · 雷电炽焰流星风暴为你绽放！\n已永久免打扰，祝你每天好心情！",
+                "Total $amount · Meteor Storm Unleashed!\nLifetime ad-free active — have a great day!",
+                "累計贊助 $amount · 雷電熾焰流星風暴為你綻放！\n已永久免打擾，祝你每天好心情！"
+            )
+            level == 2 -> tr(
+                "累计赞助 $amount · 极光与霓虹烟花已点亮夜空！\n感谢你让这个开源工具走得更远！",
+                "Total $amount · Aurora & Fireworks Lit Up!\nThanks for helping this project go further!",
+                "累計贊助 $amount · 極光與霓虹煙火已點亮夜空！\n感謝你讓這個開源工具走得更遠！"
+            )
+            level == 1 -> tr(
+                "累计赞助 $amount · 永久免打扰已解锁！\n这杯黄金咖啡太香了，写代码更有动力啦！",
+                "Total $amount · Lifetime Ad-Free Unlocked!\nThanks for the coffee — fueled to keep building!",
+                "累計贊助 $amount · 永久免打擾已解鎖！\n這杯黃金咖啡太香了，寫程式更有動力啦！"
+            )
+            else -> tr(
+                "累计赞助 $amount · 甜蜜糖果派对开启！\n累计满 ¥10 即可自动升级永久免打扰哦~",
+                "Total $amount · Candy Party Started!\nReach ¥10 total to unlock lifetime ad-free!",
+                "累計贊助 $amount · 甜蜜糖果派對開啟！\n累計滿 ¥10 即可自動升級永久免打擾喔~"
+            )
         }
         binding.celebrationOverlay.play(
             celebrationLevel = level,
@@ -488,7 +625,7 @@ class SponsorActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         val tvName = TextView(this).apply {
-            text = "${entry.nickname}\n${entry.levelTitle}"
+            text = "${entry.nickname}\n${SponsorManager.levelTitle(this@SponsorActivity, entry.level)}"
             textSize = 13f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = (8 * d).toInt()

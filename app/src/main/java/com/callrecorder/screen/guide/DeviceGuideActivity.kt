@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.callrecorder.screen.databinding.ActivityDeviceGuideBinding
 import com.callrecorder.screen.databinding.ItemGuideStepBinding
+import com.callrecorder.screen.i18n.tr
 import com.callrecorder.screen.shizuku.ShizukuInstaller
 import com.callrecorder.screen.shizuku.ShizukuManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -27,7 +28,7 @@ class DeviceGuideActivity : AppCompatActivity() {
     private val shizukuPermListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         runOnUiThread {
             if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                toast("Shizuku 授权成功！")
+                toast(tr("Shizuku 授权成功！", "Shizuku authorized!", "Shizuku 授權成功！"))
             }
             renderGuide()
         }
@@ -68,7 +69,11 @@ class DeviceGuideActivity : AppCompatActivity() {
 
         for (step in profile.steps) {
             val itemBinding = ItemGuideStepBinding.inflate(inflater, container, false)
-            itemBinding.tvStepTitle.text = "第 ${step.number} 步 · ${step.title}"
+            itemBinding.tvStepTitle.text = tr(
+                "第 ${step.number} 步 · ${step.title}",
+                "Step ${step.number} · ${step.title}",
+                "第 ${step.number} 步 · ${step.title}"
+            )
             itemBinding.tvStepDesc.text = step.description
 
             if (!step.badgeText.isNullOrBlank()) {
@@ -98,20 +103,44 @@ class DeviceGuideActivity : AppCompatActivity() {
             GuideActionType.INSTALL_SHIZUKU -> {
                 ShizukuInstaller.launchBundledInstaller(this).onSuccess { launched ->
                     if (!launched) {
-                        toast("请先允许“安装未知应用”，返回后再点一次即可安装 Shizuku")
+                        toast(
+                            tr(
+                                "请先允许“安装未知应用”，返回后再点一次即可安装 Shizuku",
+                                "Please allow \"Install unknown apps\", then return and tap again to install Shizuku.",
+                                "請先允許「安裝未知應用程式」，返回後再點一次即可安裝 Shizuku"
+                            )
+                        )
                     }
                 }.onFailure { err ->
-                    toast("拉起安装失败：${err.message}")
+                    toast(
+                        tr(
+                            "拉起安装失败：${err.message}",
+                            "Failed to launch installer: ${err.message}",
+                            "啟動安裝失敗：${err.message}"
+                        )
+                    )
                 }
             }
             GuideActionType.OPEN_SHIZUKU -> {
                 if (!ShizukuInstaller.openShizukuApp(this)) {
-                    toast("未安装 Shizuku，请先完成第 1 步安装")
+                    toast(
+                        tr(
+                            "未安装 Shizuku，请先完成第 1 步安装",
+                            "Shizuku is not installed yet. Complete Step 1 first.",
+                            "未安裝 Shizuku，請先完成第 1 步安裝"
+                        )
+                    )
                 }
             }
             GuideActionType.AUTH_SHIZUKU -> {
                 if (!ShizukuManager.isBinderAlive()) {
-                    toast("请先启动 Shizuku 服务，然后再点一键授权")
+                    toast(
+                        tr(
+                            "请先启动 Shizuku 服务，然后再点一键授权",
+                            "Start the Shizuku service first, then tap Authorize.",
+                            "請先啟動 Shizuku 服務，再點擊一鍵授權"
+                        )
+                    )
                 } else {
                     ShizukuManager.requestPermission()
                 }
@@ -119,7 +148,13 @@ class DeviceGuideActivity : AppCompatActivity() {
             GuideActionType.OPEN_DEV_OPTIONS -> {
                 if (!tryStartIntent(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) {
                     tryStartIntent(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
-                    toast("未开启开发者选项，已为你打开「关于手机」，请连点版本号 7 次")
+                    toast(
+                        tr(
+                            "未开启开发者选项，已为你打开「关于手机」，请连点版本号 7 次",
+                            "Developer Options disabled. Opened \"About Phone\"—tap Build number 7 times.",
+                            "尚未開啟開發者選項，已為你開啟「關於手機」，請連點版本號碼 7 次"
+                        )
+                    )
                 }
             }
             GuideActionType.OPEN_ABOUT_PHONE -> {
@@ -140,7 +175,13 @@ class DeviceGuideActivity : AppCompatActivity() {
                 val opened = tryStartIntent(honorStartupAlt) || tryStartIntent(honorStartup) || tryStartIntent(huaweiStartup)
                 if (!opened) {
                     openAppDetails(ShizukuInstaller.SHIZUKU_PACKAGE)
-                    toast("已打开应用详情，请进入「应用启动管理」关闭自动管理开关")
+                    toast(
+                        tr(
+                            "已打开应用详情，请进入「应用启动管理」关闭自动管理开关",
+                            "Opened App Info. Go to \"App launch\" and disable Manage automatically.",
+                            "已開啟應用程式詳情，請進入「應用程式啟動管理」關閉自動管理開關"
+                        )
+                    )
                 }
             }
             GuideActionType.OPEN_SHIZUKU_APP_INFO -> openAppDetails(ShizukuInstaller.SHIZUKU_PACKAGE)
@@ -179,17 +220,18 @@ class DeviceGuideActivity : AppCompatActivity() {
     }
 
     private fun showBrandPickerDialog() {
-        val labels = DeviceGuideProvider.ALL_BRAND_KEYS.map { it.second }.toTypedArray()
+        val choices = DeviceGuideProvider.allBrandChoices(this)
+        val labels = choices.map { it.second }.toTypedArray()
         val curKey = selectedBrandOverride ?: DeviceGuideProvider.detectCurrentBrandKey()
-        val curIdx = DeviceGuideProvider.ALL_BRAND_KEYS.indexOfFirst { it.first == curKey }.coerceAtLeast(0)
+        val curIdx = choices.indexOfFirst { it.first == curKey }.coerceAtLeast(0)
         MaterialAlertDialogBuilder(this)
-            .setTitle("切换查看其他品牌指南")
+            .setTitle(tr("切换查看其他品牌指南", "Switch Device Brand Guide", "切換檢視其他品牌指南"))
             .setSingleChoiceItems(labels, curIdx) { d, which ->
-                selectedBrandOverride = DeviceGuideProvider.ALL_BRAND_KEYS[which].first
+                selectedBrandOverride = choices[which].first
                 renderGuide()
                 d.dismiss()
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(tr("取消", "Cancel", "取消"), null)
             .show()
     }
 

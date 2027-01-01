@@ -30,6 +30,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.callrecorder.screen.i18n.tr
 import com.callrecorder.screen.mux.MediaProcessJob
 import com.callrecorder.screen.mux.MediaProcessService
 import com.callrecorder.screen.mux.MediaProcessStateHolder
@@ -154,12 +155,12 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val btnBack = makeCompactPill("← 返回", Color.WHITE).apply {
+        val btnBack = makeCompactPill(tr("← 返回", "← Back", "← 返回"), Color.WHITE).apply {
             setOnClickListener { finish() }
         }
 
         val tvTitle = TextView(this).apply {
-            text = "🗺️ 全屏看树"
+            text = tr("🗺️ 全屏看树", "🗺️ Fullscreen Tree", "🗺️ 全螢幕看樹")
             setTextColor(Color.WHITE)
             textSize = 15.5f
             paint.isFakeBoldText = true
@@ -169,15 +170,19 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
             }
         }
 
-        btnOrientation = makeCompactPill("竖向树", Color.parseColor("#E2E8F0")).apply {
+        btnOrientation = makeCompactPill(tr("竖向树", "Vertical", "直向樹"), Color.parseColor("#E2E8F0")).apply {
             setOnClickListener {
                 canvasView.horizontalLayout = !canvasView.horizontalLayout
-                text = if (canvasView.horizontalLayout) "横向树" else "竖向树"
+                text = if (canvasView.horizontalLayout) {
+                    tr("横向树", "Horizontal", "橫向樹")
+                } else {
+                    tr("竖向树", "Vertical", "直向樹")
+                }
                 canvasView.rebuildLayoutAndFit()
             }
         }
 
-        val btnFit = makeCompactPill("适应全屏", Color.parseColor("#34D399")).apply {
+        val btnFit = makeCompactPill(tr("适应全屏", "Fit", "適應全螢幕"), Color.parseColor("#34D399")).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 marginStart = dp(6)
             }
@@ -191,7 +196,7 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
         topHeader.addView(topBar)
 
         tvStats = TextView(this).apply {
-            text = "加载衍生树中…"
+            text = tr("加载衍生树中…", "Loading tree…", "載入衍生樹中…")
             setTextColor(Color.parseColor("#94A3B8"))
             textSize = 11.5f
             maxLines = 1
@@ -252,7 +257,7 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
         }
         SystemBarInsets.apply(null, bottomBar)
         val hintTv = TextView(this).apply {
-            text = "单指拖动 · 双指缩放 · 点节点操作"
+            text = tr("单指拖动 · 双指缩放 · 点节点操作", "Drag · Pinch zoom · Tap node", "單指拖曳 · 雙指縮放 · 點節點操作")
             setTextColor(Color.parseColor("#94A3B8"))
             textSize = 11f
             maxLines = 1
@@ -292,7 +297,11 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
             MediaProcessStateHolder.state.collectLatest { st ->
                 if (st.isRunning) {
                     bgProgressBarBox.visibility = View.VISIBLE
-                    tvBgTitle.text = "⚙️ 后台处理中：${st.activeTitle} (${st.progress}%)"
+                    tvBgTitle.text = tr(
+                        "⚙️ 后台处理中：${st.activeTitle} (${st.progress}%)",
+                        "⚙️ Processing: ${st.activeTitle} (${st.progress}%)",
+                        "⚙️ 背景處理中：${st.activeTitle} (${st.progress}%)"
+                    )
                     pbBg.progress = st.progress
                 } else {
                     bgProgressBarBox.visibility = View.GONE
@@ -303,7 +312,11 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
                     reloadTree(autoFit = false)
                     Toast.makeText(
                         this@VideoTreeCanvasActivity,
-                        if (done.ok) "✅ ${done.title}，画板已自动刷新" else done.summary,
+                        if (done.ok) {
+                            tr("✅ ${done.title}，画板已自动刷新", "✅ ${done.title}, canvas refreshed", "✅ ${done.title}，畫布已自動重新整理")
+                        } else {
+                            done.summary
+                        },
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -315,7 +328,11 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
         if (isDemoMode) {
             val demo = buildDemoVideoGroup()
             currentGroup = demo
-            tvStats.text = "🎓 演示树 · 共 ${demo.totalNodeCount} 节点 · 深度 ${demo.maxDepth + 1} 层（拖动/双指缩放体验）"
+            tvStats.text = tr(
+                "🎓 演示树 · 共 ${demo.totalNodeCount} 节点 · 深度 ${demo.maxDepth + 1} 层（拖动/双指缩放体验）",
+                "🎓 Demo Tree · ${demo.totalNodeCount} nodes · ${demo.maxDepth + 1} levels (drag & pinch)",
+                "🎓 示範樹 · 共 ${demo.totalNodeCount} 節點 · 深度 ${demo.maxDepth + 1} 層（拖曳/雙指縮放體驗）"
+            )
             canvasView.setGroup(demo, autoFit)
             return
         }
@@ -323,13 +340,21 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
             val grp = VideoTreeStore.getGroupByRootId(applicationContext, rootNodeId)
             withContext(Dispatchers.Main) {
                 if (grp == null) {
-                    Toast.makeText(this@VideoTreeCanvasActivity, "该录像组已全部删除", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this@VideoTreeCanvasActivity,
+                        tr("该录像组已全部删除", "This video group has been deleted", "此錄影組已全部刪除"),
+                        Toast.LENGTH_SHORT
+                    ).show()
                     finish()
                     return@withContext
                 }
                 currentGroup = grp
                 val totalMb = grp.totalLiveSizeBytes / (1024.0 * 1024.0)
-                tvStats.text = "共 ${grp.totalNodeCount} 个节点 · 深度 ${grp.maxDepth + 1} 层 · 占用 %.1f MB".format(totalMb)
+                tvStats.text = tr(
+                    "共 ${grp.totalNodeCount} 个节点 · 深度 ${grp.maxDepth + 1} 层 · 占用 %.1f MB",
+                    "${grp.totalNodeCount} nodes · ${grp.maxDepth + 1} levels · %.1f MB",
+                    "共 ${grp.totalNodeCount} 個節點 · 深度 ${grp.maxDepth + 1} 層 · 佔用 %.1f MB"
+                ).format(totalMb)
                 canvasView.setGroup(grp, autoFit)
             }
         }
@@ -337,15 +362,25 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
 
     private fun showNodeActionSheet(group: VideoGroup, node: VideoNode, childCount: Int) {
         if (isDemoMode) {
+            val opLabel = node.opType.localizedLabel(this)
+            val detail = node.opDetail.ifEmpty { tr("原始录屏", "Original recording", "原始錄影") }
             val msg = if (node.isEmptyNode) {
-                "这是一个演示【空节点】：原文件已删除，因下含 $childCount 个衍生子节点而自动保留，清空全部子节点后才允许彻底移除。"
+                tr(
+                    "这是一个演示【空节点】：原文件已删除，因下含 $childCount 个衍生子节点而自动保留，清空全部子节点后才允许彻底移除。",
+                    "Demo [Empty Node]: The original file was deleted, but this node is kept because it has $childCount child node(s). Remove all child nodes before deleting it.",
+                    "這是一個示範【空節點】：原檔案已刪除，因下含 $childCount 個衍生子節點而自動保留，清空全部子節點後才允許徹底移除。"
+                )
             } else {
-                "演示节点：${node.displayName}\n类型：${node.opType.badgeLabel}（${node.opDetail.ifEmpty { "原始录屏" }}）\n\n在真实使用中，点击任意节点可直接播放、继续压缩/剪辑/打码生成子节点、分享或删除。"
+                tr(
+                    "演示节点：${node.displayName}\n类型：$opLabel（$detail）\n\n在真实使用中，点击任意节点可直接播放、继续压缩/剪辑/打码生成子节点、分享或删除。",
+                    "Demo node: ${node.displayName}\nType: $opLabel ($detail)\n\nIn real use, tap any node to play, compress, trim, blur, share, or delete.",
+                    "示範節點：${node.displayName}\n類型：$opLabel（$detail）\n\n在實際使用中，點擊任意節點可直接播放、繼續壓縮/剪輯/打碼生成子節點、分享或刪除。"
+                )
             }
             MaterialAlertDialogBuilder(this)
-                .setTitle("🎓 演示画板节点预览")
+                .setTitle(tr("🎓 演示画板节点预览", "🎓 Demo Node Preview", "🎓 示範畫布節點預覽"))
                 .setMessage(msg)
-                .setPositiveButton("知道了", null)
+                .setPositiveButton(tr("知道了", "Got it", "知道了"), null)
                 .show()
             return
         }
@@ -355,7 +390,11 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
             setPadding(dp(20), dp(18), dp(20), dp(24))
         }
         val header = TextView(this).apply {
-            text = if (node.isEmptyNode) "⬜ [空节点] ${node.displayName}" else node.displayName
+            text = if (node.isEmptyNode) {
+                tr("⬜ [空节点] ${node.displayName}", "⬜ [Empty] ${node.displayName}", "⬜ [空節點] ${node.displayName}")
+            } else {
+                node.displayName
+            }
             textSize = 15f
             paint.isFakeBoldText = true
             setPadding(0, 0, 0, dp(10))
@@ -365,28 +404,38 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (node.isEmptyNode) {
             if (childCount > 0) {
-                actions.add("ℹ️ 空节点说明" to {
+                actions.add(tr("ℹ️ 空节点说明", "ℹ️ About Empty Node", "ℹ️ 空節點說明") to {
                     MaterialAlertDialogBuilder(this)
-                        .setTitle("空节点说明")
-                        .setMessage("原文件已删除，下方还有 $childCount 个衍生版本。清空所有衍生版本后即可移除此节点。")
-                        .setPositiveButton("知道了", null)
+                        .setTitle(tr("空节点说明", "About Empty Node", "空節點說明"))
+                        .setMessage(
+                            tr(
+                                "原文件已删除，下方还有 $childCount 个衍生版本。清空所有衍生版本后即可移除此节点。",
+                                "Original file deleted. $childCount derived version(s) remain below. Remove all derived versions to delete this node.",
+                                "原檔案已刪除，下方還有 $childCount 個衍生版本。清空所有衍生版本後即可移除此節點。"
+                            )
+                        )
+                        .setPositiveButton(tr("知道了", "Got it", "知道了"), null)
                         .show()
                 })
             } else {
-                actions.add("🗑️ 移除空节点" to { confirmPurgeEmptyNode(node) })
+                actions.add(tr("🗑️ 移除空节点", "🗑️ Remove Empty Node", "🗑️ 移除空節點") to { confirmPurgeEmptyNode(node) })
             }
         } else {
-            actions.add("▶️ 播放" to { playNode(node) })
+            actions.add(tr("▶️ 播放", "▶️ Play", "▶️ 播放") to { playNode(node) })
             if (!node.isAudio) {
-                actions.add("🗜️ 压缩与转换" to { showCompressDialog(node) })
-                actions.add("✂️ 剪辑" to { VideoTrimDialog.show(this, lifecycleScope, node) })
-                actions.add("🔲 打码" to { startActivity(VideoMosaicEditorActivity.createIntent(this, node)) })
+                actions.add(tr("🗜️ 压缩与转换", "🗜️ Compress & Convert", "🗜️ 壓縮與轉換") to { showCompressDialog(node) })
+                actions.add(tr("✂️ 剪辑", "✂️ Trim", "✂️ 剪輯") to { VideoTrimDialog.show(this, lifecycleScope, node) })
+                actions.add(tr("🔲 打码", "🔲 Blur", "🔲 打碼") to { startActivity(VideoMosaicEditorActivity.createIntent(this, node)) })
             }
-            actions.add("🏷️ 标签" to { showTagsDialog(node) })
-            actions.add("ℹ️ 详情" to { showDetailsDialog(group, node, childCount) })
-            actions.add("✏️ 重命名" to { promptRenameNode(node) })
-            actions.add("📤 分享" to { shareNode(node) })
-            val delLabel = if (childCount > 0) "🗑️ 删除原文件" else "🗑️ 删除"
+            actions.add(tr("🏷️ 标签", "🏷️ Tags", "🏷️ 標籤") to { showTagsDialog(node) })
+            actions.add(tr("ℹ️ 详情", "ℹ️ Details", "ℹ️ 詳情") to { showDetailsDialog(group, node, childCount) })
+            actions.add(tr("✏️ 重命名", "✏️ Rename", "✏️ 重新命名") to { promptRenameNode(node) })
+            actions.add(tr("📤 分享", "📤 Share", "📤 分享") to { shareNode(node) })
+            val delLabel = if (childCount > 0) {
+                tr("🗑️ 删除原文件", "🗑️ Delete Original", "🗑️ 刪除原檔案")
+            } else {
+                tr("🗑️ 删除", "🗑️ Delete", "🗑️ 刪除")
+            }
             actions.add(delLabel to { promptDeleteNode(node, childCount) })
         }
 
@@ -419,7 +468,7 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
             radioGroup.addView(
                 RadioButton(this).apply {
                     id = View.generateViewId()
-                    text = "${preset.title}\n${preset.subtitle}"
+                    text = "${preset.localizedTitle(this@VideoTreeCanvasActivity)}\n${preset.localizedSubtitle(this@VideoTreeCanvasActivity)}"
                     textSize = 13f
                     setPadding(dp(6), dp(8), dp(4), dp(8))
                     tag = idx
@@ -432,16 +481,16 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
         }
         root.addView(radioGroup)
         val cbDeleteOrig = CheckBox(this).apply {
-            text = "完成后删除原文件"
+            text = tr("完成后删除原文件", "Delete original when done", "完成後刪除原檔案")
             textSize = 12.5f
             isChecked = false
         }
         root.addView(cbDeleteOrig)
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("压缩与转换")
+            .setTitle(tr("压缩与转换", "Compress & Convert", "壓縮與轉換"))
             .setView(root)
-            .setPositiveButton("开始处理") { _, _ ->
+            .setPositiveButton(tr("开始处理", "Start", "開始處理")) { _, _ ->
                 MediaProcessService.enqueue(
                     this,
                     MediaProcessJob(
@@ -453,9 +502,13 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
                         kind = ProcessJobKind.Compress(presets[selectedIdx])
                     )
                 )
-                Toast.makeText(this, "已加入后台处理队列，完成后画板自动更新", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    tr("已加入后台处理队列，完成后画板自动更新", "Queued for background processing; canvas updates when done", "已加入背景處理佇列，完成後畫布自動更新"),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(tr("取消", "Cancel", "取消"), null)
             .show()
     }
 
@@ -468,7 +521,7 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
         } catch (_: Throwable) {
-            Toast.makeText(this, "未找到可播放此文件的播放器", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("未找到可播放此文件的播放器", "No app found to play this file", "找不到可播放此檔案的播放器"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -480,26 +533,26 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
                 type = mime
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }, "分享文件"))
+            }, tr("分享文件", "Share File", "分享檔案")))
         } catch (_: Throwable) {
-            Toast.makeText(this, "分享失败", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("分享失败", "Share failed", "分享失敗"), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun showTagsDialog(node: VideoNode) {
         val currentTags = VideoTreeStore.getNodeTags(this, node).toMutableSet()
-        val all = (VideoMetaStore.PRESET_TAGS + currentTags).distinct()
+        val all = (VideoMetaStore.presetTags(this) + currentTags).distinct()
         val checked = BooleanArray(all.size) { all[it] in currentTags }
         MaterialAlertDialogBuilder(this)
-            .setTitle("🏷️ 管理节点标签")
+            .setTitle(tr("🏷️ 管理节点标签", "🏷️ Manage Tags", "🏷️ 管理節點標籤"))
             .setMultiChoiceItems(all.map { "#$it" }.toTypedArray(), checked) { _, which, isChecked ->
                 if (isChecked) currentTags.add(all[which]) else currentTags.remove(all[which])
             }
-            .setPositiveButton("保存") { _, _ ->
+            .setPositiveButton(tr("保存", "Save", "儲存")) { _, _ ->
                 VideoTreeStore.setNodeTags(this, node, currentTags)
                 reloadTree(autoFit = false)
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(tr("取消", "Cancel", "取消"), null)
             .show()
     }
 
@@ -507,16 +560,21 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
         val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date(node.createdAtSec * 1000L))
         val sizeMb = node.sizeBytes / (1024.0 * 1024.0)
         val localPath = node.localAbsolutePath()
-        val msg = "文件名：${node.displayName}\n类型：${node.opType.badgeLabel} ${node.opDetail}\n子节点：$childCount 个 · 组内共 ${group.totalNodeCount} 节点\n大小：%.2f MB\n路径：$localPath\n创建时间：$dateStr".format(sizeMb)
+        val opLabel = node.opType.localizedLabel(this)
+        val msg = tr(
+            "文件名：${node.displayName}\n类型：$opLabel ${node.opDetail}\n子节点：$childCount 个 · 组内共 ${group.totalNodeCount} 节点\n大小：%.2f MB\n路径：$localPath\n创建时间：$dateStr",
+            "Name: ${node.displayName}\nType: $opLabel ${node.opDetail}\nChildren: $childCount · Total in group: ${group.totalNodeCount}\nSize: %.2f MB\nPath: $localPath\nCreated: $dateStr",
+            "檔名：${node.displayName}\n類型：$opLabel ${node.opDetail}\n子節點：$childCount 個 · 組內共 ${group.totalNodeCount} 節點\n大小：%.2f MB\n路徑：$localPath\n建立時間：$dateStr"
+        ).format(sizeMb)
         MaterialAlertDialogBuilder(this)
-            .setTitle("节点详细信息")
+            .setTitle(tr("节点详细信息", "Node Details", "節點詳細資訊"))
             .setMessage(msg)
-            .setPositiveButton("复制路径") { _, _ ->
+            .setPositiveButton(tr("复制路径", "Copy Path", "複製路徑")) { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("path", localPath))
-                Toast.makeText(this, "已复制路径", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, tr("已复制路径", "Path copied", "已複製路徑"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("关闭", null)
+            .setNegativeButton(tr("关闭", "Close", "關閉"), null)
             .show()
     }
 
@@ -528,9 +586,9 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
             isSingleLine = true
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle("重命名节点文件")
+            .setTitle(tr("重命名节点文件", "Rename File", "重新命名節點檔案"))
             .setView(input)
-            .setPositiveButton("保存") { _, _ ->
+            .setPositiveButton(tr("保存", "Save", "儲存")) { _, _ ->
                 val base = input.text.toString().trim()
                 if (base.isEmpty()) return@setPositiveButton
                 val ext = if (node.isAudio) ".m4a" else ".mp4"
@@ -538,69 +596,127 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
                     val ok = GallerySaver.renameMedia(applicationContext, uri, base, node.isAudio)
                     if (ok) VideoTreeStore.updateNodeDisplayName(applicationContext, node.nodeId, "$base$ext")
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(this@VideoTreeCanvasActivity, if (ok) "重命名成功" else "重命名失败", Toast.LENGTH_SHORT).show()
-                        reloadTree(autoFit = false)
-                    }
-                }
-            }
-            .setNegativeButton("取消", null)
-            .show()
-    }
-
-    private fun promptDeleteNode(node: VideoNode, childCount: Int) {
-        val msg = if (childCount > 0) {
-            "确定删除「${node.displayName}」的媒体文件吗？\n\n因下方仍有 $childCount 个子节点，此节点将保留为空节点。"
-        } else {
-            "确定彻底删除「${node.displayName}」吗？"
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(if (childCount > 0) "删除文件（保留空节点）" else "确认删除")
-            .setMessage(msg)
-            .setPositiveButton("删除") { _, _ ->
-                lifecycleScope.launch(Dispatchers.IO) {
-                    val outcome = VideoTreeStore.deleteNodeMedia(applicationContext, node.nodeId)
-                    withContext(Dispatchers.Main) {
                         Toast.makeText(
                             this@VideoTreeCanvasActivity,
-                            if (outcome == DeleteNodeOutcome.CONVERTED_TO_EMPTY_NODE) "已删除原文件，保留为空节点" else "已彻底删除",
+                            if (ok) tr("重命名成功", "Renamed", "重新命名成功") else tr("重命名失败", "Rename failed", "重新命名失敗"),
                             Toast.LENGTH_SHORT
                         ).show()
                         reloadTree(autoFit = false)
                     }
                 }
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(tr("取消", "Cancel", "取消"), null)
+            .show()
+    }
+
+    private fun promptDeleteNode(node: VideoNode, childCount: Int) {
+        val msg = if (childCount > 0) {
+            tr(
+                "确定删除「${node.displayName}」的媒体文件吗？\n\n因下方仍有 $childCount 个子节点，此节点将保留为空节点。",
+                "Delete media file \"${node.displayName}\"?\n\nBecause $childCount child node(s) remain below, this node will be kept as an empty node.",
+                "確定刪除「${node.displayName}」的媒體檔案嗎？\n\n因下方仍有 $childCount 個子節點，此節點將保留為空節點。"
+            )
+        } else {
+            tr(
+                "确定彻底删除「${node.displayName}」吗？",
+                "Permanently delete \"${node.displayName}\"?",
+                "確定徹底刪除「${node.displayName}」嗎？"
+            )
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(
+                if (childCount > 0) {
+                    tr("删除文件（保留空节点）", "Delete File (Keep Empty Node)", "刪除檔案（保留空節點）")
+                } else {
+                    tr("确认删除", "Confirm Delete", "確認刪除")
+                }
+            )
+            .setMessage(msg)
+            .setPositiveButton(tr("删除", "Delete", "刪除")) { _, _ ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val outcome = VideoTreeStore.deleteNodeMedia(applicationContext, node.nodeId)
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            this@VideoTreeCanvasActivity,
+                            if (outcome == DeleteNodeOutcome.CONVERTED_TO_EMPTY_NODE) {
+                                tr("已删除原文件，保留为空节点", "Original deleted; kept as empty node", "已刪除原檔案，保留為空節點")
+                            } else {
+                                tr("已彻底删除", "Deleted", "已徹底刪除")
+                            },
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        reloadTree(autoFit = false)
+                    }
+                }
+            }
+            .setNegativeButton(tr("取消", "Cancel", "取消"), null)
             .show()
     }
 
     private fun confirmPurgeEmptyNode(node: VideoNode) {
         MaterialAlertDialogBuilder(this)
-            .setTitle("彻底删除空节点")
-            .setMessage("空节点「${node.displayName}」下已无子节点，确定彻底移除吗？")
-            .setPositiveButton("彻底删除") { _, _ ->
+            .setTitle(tr("彻底删除空节点", "Remove Empty Node", "徹底刪除空節點"))
+            .setMessage(
+                tr(
+                    "空节点「${node.displayName}」下已无子节点，确定彻底移除吗？",
+                    "Empty node \"${node.displayName}\" has no child nodes left. Remove it permanently?",
+                    "空節點「${node.displayName}」下已無子節點，確定徹底移除嗎？"
+                )
+            )
+            .setPositiveButton(tr("彻底删除", "Remove", "徹底刪除")) { _, _ ->
                 lifecycleScope.launch(Dispatchers.IO) {
                     val outcome = VideoTreeStore.purgeEmptyNodeIfLeaf(applicationContext, node.nodeId)
                     withContext(Dispatchers.Main) {
                         if (outcome == DeleteNodeOutcome.REMOVED_COMPLETELY) {
-                            Toast.makeText(this@VideoTreeCanvasActivity, "已彻底删除空节点", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@VideoTreeCanvasActivity, tr("已彻底删除空节点", "Empty node removed", "已徹底刪除空節點"), Toast.LENGTH_SHORT).show()
                             reloadTree(autoFit = false)
                         } else {
-                            Toast.makeText(this@VideoTreeCanvasActivity, "该空节点仍有子节点，无法删除", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@VideoTreeCanvasActivity, tr("该空节点仍有子节点，无法删除", "Cannot remove: child nodes still exist", "此空節點仍有子節點，無法刪除"), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(tr("取消", "Cancel", "取消"), null)
             .show()
     }
 
     private fun buildDemoVideoGroup(): VideoGroup {
         val now = System.currentTimeMillis() / 1000L
-        val nRoot = VideoNode("demo_root", null, 1L, "content://demo/1", false, "微信重要沟通_原片.mp4", NodeOpType.ORIGINAL, "720P 原片", now - 600, 480L * 1024 * 1024, 900_000L)
-        val nEmpty = VideoNode("demo_comp", "demo_root", null, null, false, "微信重要沟通_H265.mp4", NodeOpType.COMPRESS, "H.265 720P", now - 500, 0L, 900_000L)
-        val nTrim = VideoNode("demo_trim", "demo_comp", 3L, "content://demo/3", false, "重点片段_02分-08分.mp4", NodeOpType.TRIM, "02:00-08:00 · 无损", now - 400, 52L * 1024 * 1024, 360_000L)
-        val nMosaic = VideoNode("demo_mosaic", "demo_trim", 4L, "content://demo/4", false, "对外脱敏版_打码.mp4", NodeOpType.MOSAIC, "2 处马赛克", now - 300, 46L * 1024 * 1024, 360_000L)
-        val nAudio = VideoNode("demo_audio", "demo_root", 5L, "content://demo/5", true, "纯语音归档.m4a", NodeOpType.AUDIO, "M4A / AAC", now - 200, 7L * 1024 * 1024, 900_000L)
+        val nRoot = VideoNode(
+            "demo_root", null, 1L, "content://demo/1", false,
+            tr("微信重要沟通_原片.mp4", "Client_Call_Original.mp4", "重要通話錄影_原片.mp4"),
+            NodeOpType.ORIGINAL,
+            tr("720P 原片", "720P Original", "720P 原片"),
+            now - 600, 480L * 1024 * 1024, 900_000L
+        )
+        val nEmpty = VideoNode(
+            "demo_comp", "demo_root", null, null, false,
+            tr("微信重要沟通_H265.mp4", "Client_Call_H265.mp4", "重要通話錄影_H265.mp4"),
+            NodeOpType.COMPRESS,
+            "H.265 720P",
+            now - 500, 0L, 900_000L
+        )
+        val nTrim = VideoNode(
+            "demo_trim", "demo_comp", 3L, "content://demo/3", false,
+            tr("重点片段_02分-08分.mp4", "Key_Clip_02m-08m.mp4", "重點片段_02分-08分.mp4"),
+            NodeOpType.TRIM,
+            tr("02:00-08:00 · 无损", "02:00-08:00 · Lossless", "02:00-08:00 · 無損"),
+            now - 400, 52L * 1024 * 1024, 360_000L
+        )
+        val nMosaic = VideoNode(
+            "demo_mosaic", "demo_trim", 4L, "content://demo/4", false,
+            tr("对外脱敏版_打码.mp4", "Redacted_Blurred.mp4", "對外脫敏版_打碼.mp4"),
+            NodeOpType.MOSAIC,
+            tr("2 处马赛克", "2 blur regions", "2 處馬賽克"),
+            now - 300, 46L * 1024 * 1024, 360_000L
+        )
+        val nAudio = VideoNode(
+            "demo_audio", "demo_root", 5L, "content://demo/5", true,
+            tr("纯语音归档.m4a", "Audio_Archive.m4a", "純語音歸檔.m4a"),
+            NodeOpType.AUDIO,
+            "M4A / AAC",
+            now - 200, 7L * 1024 * 1024, 900_000L
+        )
         val all = listOf(nRoot, nEmpty, nTrim, nMosaic, nAudio)
         val entries = listOf(
             com.callrecorder.screen.recorder.TreeRowEntry(nRoot, 0, "", 2),
@@ -617,7 +733,7 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
             totalLiveSizeBytes = all.sumOf { it.sizeBytes },
             liveFileCount = 4,
             totalNodeCount = 5,
-            groupTags = listOf("重要", "演示"),
+            groupTags = listOf(tr("重要", "Important", "重要"), tr("演示", "Demo", "示範")),
             isPinned = false,
             sortTimestampSec = now,
             maxDurationMs = 900_000L,
@@ -1010,10 +1126,18 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
                 NodeOpType.AUDIO -> "🔊"
             }
             val badgeLabel = if (n.isEmptyNode) {
-                if (ln.childCount > 0) "$emoji 空节点 · 下含 ${ln.childCount} 节点" else "$emoji 空节点 · 可彻底删除"
+                if (ln.childCount > 0) {
+                    val enKids = if (ln.childCount == 1) "1 child" else "${ln.childCount} children"
+                    context.tr("$emoji 空节点 · 下含 ${ln.childCount} 节点", "$emoji Empty · $enKids", "$emoji 空節點 · 下含 ${ln.childCount} 節點")
+                } else {
+                    context.tr("$emoji 空节点 · 可彻底删除", "$emoji Empty · Removable", "$emoji 空節點 · 可徹底刪除")
+                }
             } else {
-                val kidHint = if (ln.childCount > 0) " · ${ln.childCount} 子节点" else ""
-                "$emoji ${n.opType.badgeLabel}$kidHint"
+                val kidHint = if (ln.childCount > 0) {
+                    val enKids = if (ln.childCount == 1) "1 child" else "${ln.childCount} children"
+                    context.tr(" · ${ln.childCount} 子节点", " · $enKids", " · ${ln.childCount} 子節點")
+                } else ""
+                "$emoji ${n.opType.localizedLabel(context)}$kidHint"
             }
             badgePaint.color = accentColor
             canvas.drawText(
@@ -1030,7 +1154,11 @@ class VideoTreeCanvasActivity : AppCompatActivity() {
 
             // Line 3: size + duration / empty status
             val subText = if (n.isEmptyNode) {
-                if (ln.childCount > 0) "原文件已删 · 点击查看" else "原文件已删 · 点击彻底移除"
+                if (ln.childCount > 0) {
+                    context.tr("原文件已删 · 点击查看", "Original deleted · Tap for info", "原檔案已刪 · 點擊查看")
+                } else {
+                    context.tr("原文件已删 · 点击彻底移除", "Original deleted · Tap to remove", "原檔案已刪 · 點擊徹底移除")
+                }
             } else {
                 val mb = n.sizeBytes / (1024.0 * 1024.0)
                 val dur = (n.durationMs / 1000L).coerceAtLeast(0L)
